@@ -31,4 +31,5 @@ RUN mkdir -p /var/www/html/uploads && chown -R www-data:www-data /var/www/html/u
 
 EXPOSE 80
 
-CMD ["apache2-foreground"]
+# Перед запуском Apache применяем неприменённые миграции схемы БД
+CMD ["sh", "-c", "php /var/www/html/bin/migrate.php && exec apache2-foreground"]
