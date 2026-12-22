@@ -1,71 +1,67 @@
 <?php
 /**
- * Главная страница
+ * Единая точка входа (front controller).
+ * Все существующие URL (login.php, admin.php?tab=..., download.php?id=...) работают
+ * через тонкие обёртки в корне, задающие $_SERVER['FC_ROUTE'].
+ * Дополнительно поддерживается ?route=... и PATH_INFO.
  */
 
-require_once __DIR__ . '/includes/functions.php';
-enforcePasswordChange();
+declare(strict_types=1);
 
-require_once __DIR__ . '/includes/view.php';
-$view = new View();
+require_once __DIR__ . '/config/config.php';
+require_once __DIR__ . '/config/container.php';
 
-ob_start();
-?>
-<div class="text-center py-5">
-    <h1 class="display-4 fw-bold mb-3">File Collection</h1>
-    <p class="lead text-muted mb-4">Загрузка и хранение файлов учеников</p>
+use App\Bootstrap;
+use App\Controller\AdminController;
+use App\Controller\AuthController;
+use App\Controller\DashboardController;
+use App\Controller\FileController;
+use App\Controller\HomeController;
+use App\Controller\InstallController;
+use App\Http\Request;
+use App\Http\Response;
+use App\Service\AuthService;
 
-    <?php if (!isLoggedIn()): ?>
-        <a href="login.php" class="btn btn-primary btn-lg">Войти в систему</a>
-    <?php else: ?>
-        <?php $user = getCurrentUser(); ?>
-        <?php if ($user['role'] === 'admin'): ?>
-            <a href="admin.php" class="btn btn-primary btn-lg">Админ-панель</a>
-        <?php else: ?>
-            <a href="dashboard.php" class="btn btn-primary btn-lg">Мои файлы</a>
-        <?php endif; ?>
-    <?php endif; ?>
+Bootstrap::init();
 
-    <hr class="my-5">
+/** @var App\Container $container */
+$route = (new Request())->route();
+/** @var AuthService $auth */
+$auth = $container->get(AuthService::class);
 
-    <div class="row g-4 mt-4">
-        <div class="col-md-4">
-            <div class="card h-100 text-center">
-                <div class="card-body">
-                    <div class="display-6 mb-3">📤</div>
-                    <h5>Загрузка файлов</h5>
-                    <p class="text-muted">Ученики загружают домашние задания и другие файлы</p>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card h-100 text-center">
-                <div class="card-body">
-                    <div class="display-6 mb-3">👨‍🏫</div>
-                    <h5>Проверка работ</h5>
-                    <p class="text-muted">Учитель видит все файлы, привязанные к ученикам и классам</p>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card h-100 text-center">
-                <div class="card-body">
-                    <div class="display-6 mb-3">🏫</div>
-                    <h5>Классы</h5>
-                    <p class="text-muted">Ученики сгруппированы по классам для удобного управления</p>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-<?php
-$content = ob_get_clean();
+// Принудительная смена временного пароля до доступа к остальным страницам
+if ($auth->mustRedirectToPasswordChange($route)) {
+    (new Response())->redirect('profile.php');
+}
 
-$view->setLayout('layout');
-$view->render('index', [
-    'pageTitle'       => 'File Collection',
-    'content'         => $content,
-    'isAuthenticated' => isLoggedIn(),
-    'user'            => getCurrentUser(),
-    'currentPage'     => '',
-]);
+switch ($route) {
+    case 'index':
+        (new HomeController($container))->handle();
+        break;
+    case 'login':
+        (new AuthController($container))->login();
+        break;
+    case 'logout':
+        (new AuthController($container))->logout();
+        break;
+    case 'profile':
+        (new AuthController($container))->profile();
+        break;
+    case 'install':
+        (new InstallController($container))->handle();
+        break;
+    case 'dashboard':
+        (new DashboardController($container))->handle();
+        break;
+    case 'admin':
+        (new AdminController($container))->handle();
+        break;
+    case 'download':
+        (new FileController($container))->download();
+        break;
+    case 'delete':
+        (new FileController($container))->delete();
+        break;
+    default:
+        (new Response())->errorPage(404, 'Страница не найдена', 'Запрошенная страница не существует.');
+}
