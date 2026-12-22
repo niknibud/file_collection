@@ -14,22 +14,26 @@ if (!isAdmin()) {
 }
 
 $currentUser = getCurrentUser();
-$message = $_GET['message'] ?? null;
-$error = $_GET['error'] ?? null;
+$flash = getFlashMessages();
+$message = $flash['message'];
+$error = $flash['error'];
 $tab = $_GET['tab'] ?? 'students';
 
 // ========================
 // Обработка действий
 // ========================
 
+$action = ($_SERVER['REQUEST_METHOD'] === 'POST') ? ($_POST['action'] ?? '') : '';
+
 // Создать класс
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'create_class') {
+if ($action === 'create_class') {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         $error = 'Ошибка безопасности.';
     } else {
         $result = createClass($_POST['class_name'] ?? '', $_POST['teacher_name'] ?? null);
         if ($result['success']) {
-            header('Location: admin.php?tab=classes&message=Класс создан.');
+            setFlash('message', 'Класс создан.');
+            header('Location: admin.php?tab=classes');
             exit;
         }
         $error = implode(' ', $result['errors']);
@@ -37,27 +41,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'create_class'
 }
 
 // Удалить класс
-if (isset($_GET['action']) && $_GET['action'] === 'delete_class') {
-    if (isAdmin()) {
-        deleteClass((int) $_GET['id']);
-    }
-    header('Location: admin.php?tab=classes&message=Класс удалён.');
-    exit;
-}
-
-// Создать ученика
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'create_student') {
+if ($action === 'delete_class') {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         $error = 'Ошибка безопасности.';
     } else {
+        if (deleteClass((int) ($_POST['id'] ?? 0))) {
+            setFlash('message', 'Класс удалён.');
+        } else {
+            setFlash('error', 'Класс не найден.');
+        }
+        header('Location: admin.php?tab=classes');
+        exit;
+    }
+}
+
+// Создать ученика
+if ($action === 'create_student') {
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+        $error = 'Ошибка безопасности.';
+    } else {
+        $classId = (isset($_POST['class_id']) && $_POST['class_id'] !== '')
+            ? (int) $_POST['class_id']
+            : null;
         $result = createStudent(
             $_POST['username'] ?? '',
             $_POST['password'] ?? '',
             $_POST['full_name'] ?? '',
-            $_POST['class_id'] ?? null
+            $classId
         );
         if ($result['success']) {
-            header('Location: admin.php?tab=students&message=Ученик создан.');
+            setFlash('message', 'Ученик создан.');
+            header('Location: admin.php?tab=students');
             exit;
         }
         $error = implode(' ', $result['errors']);
@@ -65,14 +79,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'create_studen
 }
 
 // Сбросить пароль ученика
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'reset_password') {
+if ($action === 'reset_password') {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         $error = 'Ошибка безопасности.';
     } else {
         $studentId = (int) ($_POST['student_id'] ?? 0);
         $newPassword = $_POST['new_password'] ?? '';
         if (resetStudentPassword($studentId, $newPassword)) {
-            header('Location: admin.php?tab=students&message=Пароль ученика изменён.');
+            setFlash('message', 'Пароль ученика изменён.');
+            header('Location: admin.php?tab=students');
             exit;
         }
         $error = 'Не удалось изменить пароль.';
@@ -80,10 +95,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'reset_passwor
 }
 
 // Удалить ученика
-if (isset($_GET['action']) && $_GET['action'] === 'delete_student') {
-    deleteStudent((int) $_GET['id']);
-    header('Location: admin.php?tab=students&message=Ученик удалён.');
-    exit;
+if ($action === 'delete_student') {
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+        $error = 'Ошибка безопасности.';
+    } else {
+        if (deleteStudent((int) ($_POST['id'] ?? 0))) {
+            setFlash('message', 'Ученик удалён.');
+        } else {
+            setFlash('error', 'Ученик не найден.');
+        }
+        header('Location: admin.php?tab=students');
+        exit;
+    }
 }
 
 // ========================
@@ -193,8 +216,13 @@ ob_start();
                                             <td class="text-end">
                                                 <a href="admin.php?tab=files&student_id=<?= $s['id'] ?>" class="btn btn-sm btn-outline-primary">📁 Файлы</a>
                                                 <button class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#resetPass<?= $s['id'] ?>">🔑</button>
-                                                <a href="admin.php?action=delete_student&id=<?= $s['id'] ?>&tab=students" class="btn btn-sm btn-outline-danger"
-                                                   onclick="return confirm('Удалить ученика «<?= htmlspecialchars($s['full_name']) ?>»?')">🗑</a>
+                                                <form method="POST" action="admin.php?tab=students" class="d-inline"
+                                                      onsubmit="return confirm('Удалить ученика «<?= htmlspecialchars($s['full_name'], ENT_QUOTES | ENT_SUBSTITUTE) ?>»?')">
+                                                    <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
+                                                    <input type="hidden" name="action" value="delete_student">
+                                                    <input type="hidden" name="id" value="<?= $s['id'] ?>">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger">🗑</button>
+                                                </form>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>
@@ -224,7 +252,7 @@ ob_start();
                             <p>Ученик: <strong><?= htmlspecialchars($s['full_name']) ?></strong></p>
                             <div class="mb-3">
                                 <label class="form-label">Новый пароль</label>
-                                <input type="text" class="form-control" name="new_password" required minlength="6" placeholder="Оставьте пустым, чтобы не менять">
+                                <input type="password" class="form-control" name="new_password" required minlength="6" autocomplete="new-password" placeholder="Новый пароль ученика">
                             </div>
                         </div>
                         <div class="modal-footer">
@@ -293,8 +321,13 @@ ob_start();
                                             <td><?= htmlspecialchars($c['teacher_name'] ?? '—') ?></td>
                                             <td><?= $studentCount ?></td>
                                             <td class="text-end">
-                                                <a href="admin.php?action=delete_class&id=<?= $c['id'] ?>&tab=classes" class="btn btn-sm btn-outline-danger"
-                                                   onclick="return confirm('Удалить класс «<?= htmlspecialchars($c['name']) ?>»?')">🗑 Удалить</a>
+                                                <form method="POST" action="admin.php?tab=classes"
+                                                      onsubmit="return confirm('Удалить класс «<?= htmlspecialchars($c['name'], ENT_QUOTES | ENT_SUBSTITUTE) ?>»?')">
+                                                    <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
+                                                    <input type="hidden" name="action" value="delete_class">
+                                                    <input type="hidden" name="id" value="<?= $c['id'] ?>">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger">🗑 Удалить</button>
+                                                </form>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>
@@ -343,8 +376,13 @@ ob_start();
                                         <td><?= formatDateTime($file['created_at']) ?></td>
                                         <td class="text-end">
                                             <a href="download.php?id=<?= $file['id'] ?>" class="btn btn-sm btn-outline-primary">⬇ Скачать</a>
-                                            <a href="delete.php?id=<?= $file['id'] ?>" class="btn btn-sm btn-outline-danger"
-                                               onclick="return confirm('Удалить файл?')">🗑 Удалить</a>
+                                            <form method="POST" action="delete.php" class="d-inline"
+                                                  onsubmit="return confirm('Удалить файл?')">
+                                                <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
+                                                <input type="hidden" name="id" value="<?= $file['id'] ?>">
+                                                <input type="hidden" name="student_id" value="<?= $studentInfo['id'] ?>">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">🗑 Удалить</button>
+                                            </form>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>

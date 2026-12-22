@@ -21,8 +21,9 @@ if ($currentUser['role'] !== 'student') {
     exit;
 }
 
-$message = $_GET['message'] ?? null;
-$error = $_GET['error'] ?? null;
+$flash = getFlashMessages();
+$message = $flash['message'];
+$error = $flash['error'];
 
 // Загрузка файла
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['file'])) {
@@ -31,7 +32,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['file'])) {
     } else {
         $result = uploadFile($currentUser['id'], $_FILES['file']);
         if ($result['success']) {
-            header('Location: dashboard.php?message=Файл загружен!');
+            setFlash('message', 'Файл загружен!');
+            header('Location: dashboard.php');
             exit;
         }
         $error = implode(' ', $result['errors']);
@@ -125,8 +127,12 @@ ob_start();
                                 <td><?= formatDateTime($file['created_at']) ?></td>
                                 <td class="text-end">
                                     <a href="download.php?id=<?= $file['id'] ?>" class="btn btn-sm btn-outline-primary">⬇ Скачать</a>
-                                    <a href="delete.php?id=<?= $file['id'] ?>" class="btn btn-sm btn-outline-danger"
-                                       onclick="return confirm('Удалить файл?')">🗑 Удалить</a>
+                                    <form method="POST" action="delete.php" class="d-inline"
+                                          onsubmit="return confirm('Удалить файл?')">
+                                        <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
+                                        <input type="hidden" name="id" value="<?= $file['id'] ?>">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">🗑 Удалить</button>
+                                    </form>
                                 </td>
                             </tr>
                         <?php endforeach; ?>

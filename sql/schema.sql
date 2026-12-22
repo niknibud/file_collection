@@ -10,6 +10,14 @@ USE file_collection;
 -- admin — учитель (видит всех, может создавать учеников)
 -- student — ученик (видит только свои файлы)
 
+-- Классы (7А, 9Б, 11В и т.д.)
+CREATE TABLE IF NOT EXISTS classes (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(20) NOT NULL UNIQUE,
+    teacher_name VARCHAR(100) DEFAULT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS users (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(50) NOT NULL UNIQUE,
@@ -23,14 +31,6 @@ CREATE TABLE IF NOT EXISTS users (
     INDEX idx_class_id (class_id),
     INDEX idx_role (role),
     FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Классы (7А, 9Б, 11В и т.д.)
-CREATE TABLE IF NOT EXISTS classes (
-    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(20) NOT NULL UNIQUE,
-    teacher_name VARCHAR(100) DEFAULT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Загруженные файлы
@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS uploads (
     INDEX idx_created_at (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Создаём админа по умолчанию (логин: admin, пароль: admin)
-INSERT INTO users (username, password_hash, full_name, role)
+-- Временная учётная запись админа для разработки (пароль: password).
+-- Подлежит обязательной замене и удалению из SQL на фазе P2.
+INSERT IGNORE INTO users (username, password_hash, full_name, role)
 VALUES ('admin', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Администратор', 'admin');

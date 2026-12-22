@@ -29,8 +29,12 @@ function createClass(string $name, ?string $teacherName = null): array
     $errors = [];
 
     $name = trim($name);
-    if (strlen($name) < 1 || strlen($name) > 20) {
+    $teacherName = $teacherName !== null ? trim($teacherName) : null;
+    if (mb_strlen($name) < 1 || mb_strlen($name) > 20) {
         $errors[] = 'Название класса: от 1 до 20 символов.';
+    }
+    if ($teacherName !== null && mb_strlen($teacherName) > 100) {
+        $errors[] = 'Имя классного руководителя: не более 100 символов.';
     }
 
     if (!empty($errors)) {
@@ -39,7 +43,7 @@ function createClass(string $name, ?string $teacherName = null): array
 
     try {
         $stmt = $pdo->prepare('INSERT INTO classes (name, teacher_name) VALUES (:name, :teacher)');
-        $stmt->execute([':name' => $name, ':teacher' => $teacherName ?: null]);
+        $stmt->execute([':name' => $name, ':teacher' => $teacherName !== '' ? $teacherName : null]);
         return ['success' => true];
     } catch (PDOException $e) {
         if ($e->getCode() == 23000) {
@@ -88,7 +92,7 @@ function getStudent(int $studentId): ?array
 function getAllStudents(): array
 {
     global $pdo;
-    $stmt = $pdo->query('
+    $stmt = $pdo->prepare('
         SELECT u.*, c.name as class_name 
         FROM users u 
         LEFT JOIN classes c ON u.class_id = c.id 
@@ -150,6 +154,10 @@ function uploadFile(int $userId, array $file): array
 {
     global $pdo;
 
+    if (!is_array($file) || !isset($file['error'], $file['name'], $file['size'], $file['tmp_name'])) {
+        return ['success' => false, 'errors' => ['Файл не был загружен или превышен лимит запроса.']];
+    }
+
     if ($file['error'] !== UPLOAD_ERR_OK) {
         return ['success' => false, 'errors' => ['Ошибка загрузки файла.']];
     }
@@ -185,7 +193,7 @@ function uploadFile(int $userId, array $file): array
         ':stored_name'   => $storedName,
         ':file_path'     => $relativePath,
         ':file_size'     => $file['size'],
-        ':mime_type'     => $file['type'] ?: null,
+        ':mime_type'     => ($file['type'] ?? '') !== '' ? $file['type'] : null,
     ]);
 
     return ['success' => true, 'file_id' => (int) $pdo->lastInsertId()];
@@ -284,5 +292,39 @@ function generateCsrfToken(): string
 function verifyCsrfToken(string $token): bool
 {
     initSession();
-    return hash_equals($_SESSION['csrf_token'] ?? '', $token);
+    $storedToken = $_SESSION['csrf_token'] ?? '';
+    return $token !== '' && $storedToken !== '' && hash_equals($storedToken, $token);
+}
+
+/**
+ * Сохранить одноразовое сообщение в сессии
+ */
+function setFlash(string $type, string $message): void
+{
+    initSession();
+    $_SESSION['flash'] = ['type' => $type, 'message' => $message];
+}
+
+/**
+ * Забрать и очистить одноразовое сообщение
+ */
+function takeFlash(): array
+{
+    initSession();
+    $flash = $_SESSION['flash'] ?? null;
+    unset($_SESSION['flash']);
+    return is_array($flash) ? $flash : [];
+}
+
+/**
+ * Вернуть сообщения в формате для partials/alerts.php
+ */
+function getFlashMessages(): array
+{
+    $flash = takeFlash();
+    $type = $flash['type'] ?? '';
+    return [
+        'message' => $type === 'message' ? ($flash['message'] ?? null) : null,
+        'error'   => $type === 'error' ? ($flash['message'] ?? null) : null,
+    ];
 }

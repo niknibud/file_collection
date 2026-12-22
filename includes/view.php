@@ -26,12 +26,16 @@ class View
         $this->layout = $layout ?? $this->layout;
 
         // Извлекаем переменные в локальную область видимости
-        extract($this->data);
+        extract($this->data, EXTR_SKIP);
 
-        // Сначала рендерим view
+        // Сначала рендерим view (не перезаписываем переданный $content)
         ob_start();
-        require $this->baseDir . "/{$view}.php";
-        $content = ob_get_clean();
+        try {
+            require $this->baseDir . "/{$view}.php";
+        } finally {
+            $viewContent = ob_get_clean();
+        }
+        $content = $content ?? $viewContent;
 
         // Затем рендерим layout с контентом
         require $this->baseDir . "/{$this->layout}.php";
@@ -42,10 +46,14 @@ class View
      */
     public function partial(string $name, array $data = []): string
     {
-        extract($data);
+        extract($data, EXTR_SKIP);
         ob_start();
-        require $this->baseDir . "/partials/{$name}.php";
-        return ob_get_clean();
+        try {
+            require $this->baseDir . "/partials/{$name}.php";
+        } finally {
+            $output = ob_get_clean();
+        }
+        return $output;
     }
 
     /**
