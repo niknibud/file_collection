@@ -7,7 +7,7 @@ require_once __DIR__ . '/includes/functions.php';
 
 if (isLoggedIn()) {
     $user = getCurrentUser();
-    header('Location: ' . ($user['role'] === 'admin' ? 'admin.php' : 'dashboard.php'));
+    header('Location: ' . passwordChangeTarget($user));
     exit;
 }
 
@@ -22,7 +22,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $result = loginUser($_POST['username'] ?? '', $_POST['password'] ?? '');
         if ($result['success']) {
             $user = getCurrentUser();
-            header('Location: ' . ($user['role'] === 'admin' ? 'admin.php' : 'dashboard.php'));
+            if ($user['must_change_password']) {
+                setFlash('message', 'Необходимо сменить временный пароль перед началом работы.');
+            }
+            header('Location: ' . passwordChangeTarget($user));
             exit;
         }
         $errors = $result['errors'];

@@ -38,6 +38,7 @@ function authFingerprint(array $user): string
         (string) ($user['role'] ?? ''),
         (string) ($user['class_id'] ?? ''),
         (string) ($user['full_name'] ?? ''),
+        (string) ($user['must_change_password'] ?? 0),
     ]));
 }
 
@@ -46,12 +47,13 @@ function authFingerprint(array $user): string
  */
 function syncSessionUser(array $user): void
 {
-    $_SESSION['user_id']        = $user['id'];
-    $_SESSION['username']       = $user['username'];
-    $_SESSION['full_name']      = $user['full_name'];
-    $_SESSION['class_id']       = $user['class_id'];
-    $_SESSION['role']           = $user['role'];
-    $_SESSION['auth_fingerprint'] = authFingerprint($user);
+    $_SESSION['user_id']            = $user['id'];
+    $_SESSION['username']           = $user['username'];
+    $_SESSION['full_name']          = $user['full_name'];
+    $_SESSION['class_id']           = $user['class_id'];
+    $_SESSION['role']               = $user['role'];
+    $_SESSION['must_change_password'] = (bool) ($user['must_change_password'] ?? false);
+    $_SESSION['auth_fingerprint']   = authFingerprint($user);
 }
 
 /**
@@ -61,7 +63,8 @@ function fetchUserById(int $userId): ?array
 {
     global $pdo;
     $stmt = $pdo->prepare('
-        SELECT u.id, u.username, u.password_hash, u.full_name, u.class_id, u.role, c.name AS class_name
+        SELECT u.id, u.username, u.password_hash, u.full_name, u.class_id, u.role,
+               u.must_change_password, c.name AS class_name
         FROM users u
         LEFT JOIN classes c ON u.class_id = c.id
         WHERE u.id = :id
@@ -125,8 +128,40 @@ function getCurrentUser(): ?array
 
     syncSessionUser($user);
     unset($user['password_hash']);
+    $user['must_change_password'] = (bool) $user['must_change_password'];
 
     return $user;
+}
+
+/**
+ * Целевая страница после входа (при necessity смены пароля — profile.php)
+ */
+function passwordChangeTarget(array $user): string
+{
+    if (!empty($user['must_change_password'])) {
+        return 'profile.php';
+    }
+    return $user['role'] === 'admin' ? 'admin.php' : 'dashboard.php';
+}
+
+/**
+ * Перенаправить на смену пароля, если установлен флаг must_change_password
+ */
+function enforcePasswordChange(): void
+{
+    if (PHP_SAPI === 'cli') {
+        return;
+    }
+    $user = getCurrentUser();
+    if ($user === null || !$user['must_change_password']) {
+        return;
+    }
+    $script = basename($_SERVER['SCRIPT_NAME'] ?? '');
+    if (in_array($script, ['profile.php', 'logout.php', 'login.php'], true)) {
+        return;
+    }
+    header('Location: profile.php');
+    exit;
 }
 
 /**
@@ -312,13 +347,46 @@ function resetStudentPassword(int $studentId, string $newPassword): bool
 }
 
 /**
- * Удалить ученика (только для админа)
+ * Удалить ученика и его физические файлы (только для админа)
  */
 function deleteStudent(int $studentId): bool
 {
     global $pdo;
 
-    $stmt = $pdo->prepare('DELETE FROM users WHERE id = :id AND role = :role');
-    $stmt->execute([':id' => $studentId, ':role' => 'student']);
-    return (bool) $stmt->rowCount();
+    // Сначала собираем пути файлов: AFTER DELETE их уже не будет в БД (ON DELETE CASCADE)
+    $pathsStmt = $pdo->prepare('SELECT file_path FROM uploads WHERE user_id = :id');
+    $pathsStmt->execute([':id' => $studentId]);
+    $filePaths = $pathsStmt->fetchAll(PDO::FETCH_COLUMN);
+
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare('DELETE FROM users WHERE id = :id AND role = :role');
+        $stmt->execute([':id' => $studentId, ':role' => 'student']);
+        $deleted = (bool) $stmt->rowCount();
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+
+    if (!$deleted) {
+        return false;
+    }
+
+    foreach ($filePaths as $relativePath) {
+        $fullPath = resolveUploadPath((string) $relativePath);
+        if ($fullPath === null || !@unlink($fullPath)) {
+            error_log('Не удалось удалить файл ученика "' . $relativePath . '"; повторная очистка: bin/storage-audit.php --fix');
+        }
+    }
+
+    $userDir = rtrim(UPLOAD_DIR, '/\\') . DIRECTORY_SEPARATOR . $studentId;
+    if (is_dir($userDir)) {
+        $entries = array_diff(scandir($userDir) ?: [], ['.', '..']);
+        if ($entries === []) {
+            @rmdir($userDir);
+        }
+    }
+
+    return true;
 }

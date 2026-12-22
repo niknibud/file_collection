@@ -18,6 +18,10 @@ services:
       - DB_USER=${DB_USER:?Задайте DB_USER в .env}
       - DB_PASS=${DB_PASS:?Задайте DB_PASS в .env}
       - SESSION_COOKIE_SECURE=${SESSION_COOKIE_SECURE:-0}
+      # Необязательные параметры для неинтерактивного создания первого админа
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - ADMIN_FULL_NAME=${ADMIN_FULL_NAME:-Администратор}
 
   mysql:
     image: mysql:8.0.46
@@ -31,8 +35,8 @@ services:
     volumes:
       # Persist data между перезапусками
       - mysql_data:/var/lib/mysql
-      # Инициализация БД при первом запуске
-      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      # Единая начальная схема при первом запуске (дальше — авто-миграции app)
+      - ./sql/001_initial.sql:/docker-entrypoint-initdb.d/001_initial.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD}"]
       interval: 5s

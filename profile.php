@@ -14,8 +14,10 @@ if (!isLoggedIn()) {
 }
 
 $currentUser = getCurrentUser();
+$mustChangePassword = (bool) $currentUser['must_change_password'];
 $errors = [];
 $message = null;
+$flash = getFlashMessages();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
@@ -24,23 +26,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newPassword = $_POST['new_password'] ?? '';
         $confirmPassword = $_POST['confirm_password'] ?? '';
 
-        if (!empty($newPassword)) {
+        if ($newPassword === '' && !$mustChangePassword) {
+            $errors[] = 'Введите новый пароль.';
+        } elseif ($newPassword !== '' || $mustChangePassword) {
+            $minLength = $mustChangePassword ? 8 : 6;
             if ($newPassword !== $confirmPassword) {
                 $errors[] = 'Пароли не совпадают.';
-            } elseif (strlen($newPassword) < 6) {
-                $errors[] = 'Минимум 6 символов.';
+            } elseif (mb_strlen($newPassword) < $minLength) {
+                $errors[] = "Минимум {$minLength} символов.";
             } else {
                 global $pdo;
-                $stmt = $pdo->prepare('UPDATE users SET password_hash = :hash WHERE id = :id');
+                $stmt = $pdo->prepare('UPDATE users SET password_hash = :hash, must_change_password = 0 WHERE id = :id');
                 $stmt->execute([':hash' => password_hash($newPassword, PASSWORD_DEFAULT), ':id' => $currentUser['id']]);
                 $freshUser = fetchUserById((int) $currentUser['id']);
                 if ($freshUser !== null) {
                     syncSessionUser($freshUser); // инвалидирует другие сессии, но не текущую
                 }
+                $mustChangePassword = false;
                 $message = 'Пароль изменён.';
+                if ($flash['message'] !== null) {
+                    $message = $flash['message'];
+                }
             }
         }
     }
+}
+
+if ($mustChangePassword && $message === null) {
+    $message = 'Смените временный пароль, чтобы продолжить работу.';
 }
 
 $csrfToken = generateCsrfToken();
@@ -118,5 +131,6 @@ $view->render('profile', [
     'content'         => $content,
     'isAuthenticated' => true,
     'user'            => $currentUser,
+    'mustChangePassword' => $mustChangePassword,
     'currentPage'     => 'profile',
 ]);

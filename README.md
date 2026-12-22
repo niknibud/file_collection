@@ -28,11 +28,21 @@ docker compose up --build -d
 
 phpMyAdmin запускается только по явному запросу: `docker compose --profile dev up -d`.
 
-### Вход по умолчанию (только для разработки)
+### Создание первого администратора
 
-- **Учитель**: логин `admin`, пароль `password`
+Дефолтного пароля в репозитории нет. После запуска контейнеров создайте админа вручную:
 
-> ⚠️ Это временная учётная запись с слабым паролем. При развёртывании не оставляйте её: пароль нужно сменить сразу после первого входа, а на фазе P2 план рефакторинга (`refactoring_plan.md`) предусматривает полный отказ от захардкоженного админа в SQL.
+```bash
+docker compose exec app php bin/create-admin.php
+```
+
+Скрипт запросит логин и пароль (минимум 8 символов) либо возьмёт их из `ADMIN_USERNAME` / `ADMIN_PASSWORD` в `.env`. При первом входе система обязательно потребует сменить временный пароль на странице профиля.
+
+### Миграции и целостность файлов
+
+- При старте контейнера `app` автоматически выполняется `bin/migrate.php`: применяются невыполненные SQL из `sql/migrations/`, версии учитываются в таблице `schema_migrations`. Повторный запуск идемпотентен.
+- Начальная схема хранится в единственном файле `sql/001_initial.sql` и загружается MySQL только при первой инициализации volume.
+- Проверка расхождений между БД и диском: `docker compose exec app php bin/storage-audit.php`, исправление: `docker compose exec app php bin/storage-audit.php --fix`.
 
 ## Управление
 
@@ -53,22 +63,27 @@ docker compose exec app bash           # Shell в контейнере
 file_collection/
 ├── config/
 │   └── config.php          # Настройки (БД, файлы, расширения)
+├── bin/
+│   ├── migrate.php         # Авто-мигратор схемы БД
+│   ├── create-admin.php    # Создание первого администратора
+│   └── storage-audit.php   # Сверка БД и файлов на диске
 ├── docker/
-│   ├── apache.conf         # Конфиг Apache
-│   └── init.sql            # Инициализация БД
+│   └── apache.conf         # Конфиг Apache
 ├── includes/
 │   ├── bootstrap.php       # Заголовки безопасности, обработчик исключений
 │   ├── db.php              # PDO подключение
 │   ├── auth.php            # Аутентификация, роли, CRUD учеников
 │   ├── functions.php       # Классы, файлы, утилиты
 │   └── view.php            # Шаблонизатор
+├── sql/
+│   ├── 001_initial.sql     # Единая начальная схема БД
+│   └── migrations/
+│       └── 002_indexes.sql # Версионированные миграции
 ├── templates/
 │   ├── layout.php          # Основной layout
 │   └── partials/
 │       └── alerts.php      # Уведомления
-├── sql/
-│   └── schema.sql          # Схема БД
-├── uploads/                # Директория файлов
+├── uploads/                # Директория файлов (в Docker — volume uploads_data)
 ├── Dockerfile
 ├── docker-compose.yml
 ├── admin.php               # Админ-панель (ученики, классы, файлы)
@@ -90,9 +105,11 @@ file_collection/
 ```
 classes (id, name, teacher_name)
   ↑
-users (id, username, password_hash, full_name, class_id, role)
+users (id, username, password_hash, full_name, class_id, role, must_change_password)
   ↑
-uploads (id, user_id, original_name, stored_name, file_path, file_size)
+uploads (id, user_id, original_name, stored_name, file_path, file_size, mime_type)
+  ↑
+login_attempts, schema_migrations
 ```
 
 ## Лицензия

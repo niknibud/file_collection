@@ -4,6 +4,7 @@
  */
 
 require_once __DIR__ . '/includes/functions.php';
+enforcePasswordChange();
 
 require_once __DIR__ . '/includes/view.php';
 $view = new View();

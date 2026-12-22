@@ -17,20 +17,24 @@ if (PHP_SAPI !== 'cli') {
 }
 
 set_exception_handler(static function (Throwable $e): void {
-    error_log(sprintf(
+    $message = sprintf(
         'Uncaught %s: %s in %s:%d',
         get_class($e),
         $e->getMessage(),
         $e->getFile(),
         $e->getLine()
-    ));
+    );
+    error_log($message);
 
-    if (PHP_SAPI !== 'cli') {
-        if (!headers_sent()) {
-            http_response_code(500);
-            header('Content-Type: text/html; charset=utf-8');
-        }
-        echo '<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><title>Ошибка сервера</title></head>'
-            . '<body><h1>Внутренняя ошибка сервера</h1><p>Попробуйте позже.</p></body></html>';
+    if (PHP_SAPI === 'cli') {
+        fwrite(STDERR, $message . PHP_EOL);
+        exit(1);
     }
+
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: text/html; charset=utf-8');
+    }
+    echo '<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><title>Ошибка сервера</title></head>'
+        . '<body><h1>Внутренняя ошибка сервера</h1><p>Попробуйте позже.</p></body></html>';
 });
