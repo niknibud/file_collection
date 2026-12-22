@@ -33,6 +33,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 global $pdo;
                 $stmt = $pdo->prepare('UPDATE users SET password_hash = :hash WHERE id = :id');
                 $stmt->execute([':hash' => password_hash($newPassword, PASSWORD_DEFAULT), ':id' => $currentUser['id']]);
+                $freshUser = fetchUserById((int) $currentUser['id']);
+                if ($freshUser !== null) {
+                    syncSessionUser($freshUser); // инвалидирует другие сессии, но не текущую
+                }
                 $message = 'Пароль изменён.';
             }
         }

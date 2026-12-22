@@ -16,7 +16,8 @@ define('DB_PASS', env('DB_PASS', 'filepass'));
 define('DB_CHARSET', 'utf8mb4');
 
 // Параметры сессии
-define('SESSION_LIFETIME', 3600); // 1 час
+define('SESSION_LIFETIME', (int) env('SESSION_LIFETIME', 3600)); // 1 час по умолчанию
+define('SESSION_COOKIE_SECURE', in_array(strtolower((string) env('SESSION_COOKIE_SECURE', '0')), ['1', 'true', 'yes'], true));
 
 // Параметры загрузки файлов
 define('UPLOAD_DIR', __DIR__ . '/../uploads/');
