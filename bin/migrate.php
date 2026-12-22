@@ -12,6 +12,25 @@ if (PHP_SAPI !== 'cli') {
     exit('Только CLI.');
 }
 
+require_once __DIR__ . '/../config/config.php';
+
+// MySQL может ещё инициализироваться (healthcheck использует локальный сокет),
+// поэтому ждём TCP-доступности до подключения PDO.
+$ready = false;
+for ($i = 0; $i < 30; $i++) {
+    $socket = @fsockopen(DB_HOST, 3306, $errno, $errstr, 1);
+    if ($socket !== false) {
+        fclose($socket);
+        $ready = true;
+        break;
+    }
+    sleep(1);
+}
+if (!$ready) {
+    fwrite(STDERR, "MySQL ({DB_HOST}:3306) недоступен: {$errstr}\n");
+    exit(1);
+}
+
 require_once __DIR__ . '/../includes/db.php';
 
 $migrationsDir = __DIR__ . '/../sql/migrations';
