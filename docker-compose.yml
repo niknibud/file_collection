@@ -1,0 +1,56 @@
+services:
+  app:
+    build: .
+    container_name: file_collection_app
+    ports:
+      - "8080:80"
+    volumes:
+      # Mount source code для разработки (изменения применяются мгновенно)
+      - .:/var/www/html
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      - APACHE_DOCUMENT_ROOT=/var/www/html
+      - DB_HOST=mysql
+      - DB_USER=fileuser
+      - DB_PASS=filepass
+
+  mysql:
+    image: mysql:8.0
+    container_name: file_collection_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: file_collection
+      MYSQL_USER: fileuser
+      MYSQL_PASSWORD: filepass
+    ports:
+      - "3306:3306"
+    volumes:
+      # Persist data между перезапусками
+      - mysql_data:/var/lib/mysql
+      # Инициализация БД при первом запуске
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: file_collection_pma
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: 3306
+      PMA_USER: root
+      PMA_PASSWORD: root
+    depends_on:
+      - mysql
+
+volumes:
+  mysql_data:
