@@ -28,6 +28,7 @@
 | F-03 | Критический | Функция | `sql/schema.sql` создаёт `users` с FK на ещё не существующие `classes` | `sql/schema.sql:13-34` |
 | F-04 | Критический | Функция | `docker/init.sql` не создаёт учётную запись админа → вход в Docker невозможен | `docker/init.sql`, `sql/schema.sql:52` |
 | F-05 | Критический | Безопасность | Пароль админа в `schema.sql` — `password`, а не `admin`, как указано в README | `sql/schema.sql:52`, `README.md:30` |
+| F-11 | Критический | Функция | `View::render()` перезаписывает `$content` заглушкой → все страницы пустые | `includes/view.php:29-37` |
 | S-01 | Критический | Безопасность | Обход CSRF: `hash_equals('', '') === true`, если токен не создан | `includes/functions.php:284-288` |
 | S-02 | Критический | Безопасность | Удаление классов/учеников/файлов через GET без CSRF-токена | `admin.php:40-46,83-87`, `delete.php` |
 | S-03 | Критический | Безопасность | Apache отдаёт `config/`, `includes/`, `sql/`, `docker/`, `.env` напрямую | `docker/apache.conf` |
@@ -67,6 +68,10 @@ $stmt->execute([':role' => 'student']);
 ### F-04 / F-05. Администратор в Docker-развёртывании и несовпадение пароля
 - `docker/init.sql` **не содержит INSERT админа**, а `sql/schema.sql` в Docker не монтируется → после `docker compose up --build` в системе нет ни одного пользователя, вход невозможен.
 - Хэш `$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi` (`sql/schema.sql:52`) проверен: это bcrypt от **`password`**, а не от `admin`, хотя `README.md:30` уверяет «логин `admin`, пароль `admin`». Попытка входа с `admin/admin` всегда даёт «Неверное имя пользователя или пароль».
+
+### F-11. Все страницы рендерят заглушку вместо контента
+`includes/view.php:29-37`: после `extract($this->data)` переменная `$content` содержит сформированный HTML страницы, но следующая строка `$content = ob_get_clean();` перезаписывает её содержимым файла `templates/<view>.php` (однострочный комментарий `<!-- ... view placeholder -->`), который затем попадает в `layout.php`. В результате на всех страницах вместо интерфейса отображается только комментарий-заглушка; формы и ссылки отсутствуют. Обнаружено при smoke-тесте после фазы 0.  
+**Исправление:** сохранять результат рендера view в отдельную переменную (`$viewContent`) и подставлять в layout `$content = $content ?? $viewContent;`; использовать `extract(..., EXTR_SKIP)` и `try/finally` для `ob_get_clean()`.
 
 ### F-06. Undefined array key / undefined variable warnings
 - `admin.php:26,49,68` читают `$_POST['action']` без `?? ''` — warning при любом POST без поля `action`.
