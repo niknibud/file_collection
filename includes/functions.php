@@ -154,6 +154,10 @@ function uploadFile(int $userId, array $file): array
 {
     global $pdo;
 
+    if (!is_array($file) || !isset($file['error'], $file['name'], $file['size'], $file['tmp_name'])) {
+        return ['success' => false, 'errors' => ['Файл не был загружен или превышен лимит запроса.']];
+    }
+
     if ($file['error'] !== UPLOAD_ERR_OK) {
         return ['success' => false, 'errors' => ['Ошибка загрузки файла.']];
     }
@@ -189,7 +193,7 @@ function uploadFile(int $userId, array $file): array
         ':stored_name'   => $storedName,
         ':file_path'     => $relativePath,
         ':file_size'     => $file['size'],
-        ':mime_type'     => $file['type'] ?: null,
+        ':mime_type'     => ($file['type'] ?? '') !== '' ? $file['type'] : null,
     ]);
 
     return ['success' => true, 'file_id' => (int) $pdo->lastInsertId()];

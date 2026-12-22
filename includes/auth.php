@@ -52,10 +52,10 @@ function getCurrentUser(): ?array
     }
     return [
         'id'        => $_SESSION['user_id'],
-        'username'  => $_SESSION['username'],
-        'full_name' => $_SESSION['full_name'],
+        'username'  => $_SESSION['username'] ?? '',
+        'full_name' => $_SESSION['full_name'] ?? '',
         'class_id'  => $_SESSION['class_id'] ?? null,
-        'role'      => $_SESSION['role'],
+        'role'      => $_SESSION['role'] ?? '',
     ];
 }
 

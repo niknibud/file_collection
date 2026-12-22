@@ -127,8 +127,12 @@ ob_start();
                                 <td><?= formatDateTime($file['created_at']) ?></td>
                                 <td class="text-end">
                                     <a href="download.php?id=<?= $file['id'] ?>" class="btn btn-sm btn-outline-primary">⬇ Скачать</a>
-                                    <a href="delete.php?id=<?= $file['id'] ?>" class="btn btn-sm btn-outline-danger"
-                                       onclick="return confirm('Удалить файл?')">🗑 Удалить</a>
+                                    <form method="POST" action="delete.php" class="d-inline"
+                                          onsubmit="return confirm('Удалить файл?')">
+                                        <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
+                                        <input type="hidden" name="id" value="<?= $file['id'] ?>">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">🗑 Удалить</button>
+                                    </form>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
