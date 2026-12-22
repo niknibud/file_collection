@@ -8,7 +8,8 @@ PHP-приложение для загрузки и хранения файло�
 - **Классы**: ученики привязаны к классам (7А, 9Б и т.д.)
 - **Учитель** создаёт учеников, видит файлы всех учеников
 - **Ученик** загружает файлы и видит только свои
-- **Шаблоны**: HTML вынесен в `templates/`
+- **Слоистая архитектура**: front controller `index.php`, контейнер зависимостей, репозитории, сервисы и шаблоны `templates/`
+- **Работает и на виртуальном хостинге**: достаточно скопировать файлы по FTP (Docker нужен только для разработки)
 
 ## Быстрый старт через Docker
 
@@ -30,18 +31,21 @@ phpMyAdmin запускается только по явному запросу:
 
 ### Создание первого администратора
 
-Дефолтного пароля в репозитории нет. После запуска контейнеров создайте админа вручную:
+Дефолтного пароля в репозитории нет. Возможны два способа:
 
-```bash
-docker compose exec app php bin/create-admin.php
-```
+1. **CLI** (Docker, локальная разработка):
 
-Скрипт запросит логин и пароль (минимум 8 символов) либо возьмёт их из `ADMIN_USERNAME` / `ADMIN_PASSWORD` в `.env`. При первом входе система обязательно потребует сменить временный пароль на странице профиля.
+   ```bash
+   docker compose exec app php bin/create-admin.php
+   ```
+
+   Скрипт запросит логин и пароль (минимум 8 символов) либо возьмёт их из `ADMIN_USERNAME` / `ADMIN_PASSWORD` в `.env`. При первом входе система обязательно потребует сменить временный пароль на странице профиля.
+
+2. **Веб-установка** (хостинг без SSH/CLI): задайте случайный `SETUP_TOKEN` в конфиге и откройте `/install.php`. После создания администратора страница установки становится недоступной (403). Если `SETUP_TOKEN` пуст, установка отключена (404).
 
 ### Миграции и целостность файлов
 
-- При старте контейнера `app` автоматически выполняется `bin/migrate.php`: применяются невыполненные SQL из `sql/migrations/`, версии учитываются в таблице `schema_migrations`. Повторный запуск идемпотентен.
-- Начальная схема хранится в единственном файле `sql/001_initial.sql` и загружается MySQL только при первой инициализации volume.
+- Миграции применяются автоматически при первом обращении к БД (и при старте контейнера `app` через `bin/migrate.php`): `sql/001_initial.sql`, затем невыполненные `sql/migrations/*.sql`. Версии и контрольные суммы хранятся в таблице `schema_migrations`, повторный запуск идемпотентен.
 - Проверка расхождений между БД и диском: `docker compose exec app php bin/storage-audit.php`, исправление: `docker compose exec app php bin/storage-audit.php --fix`.
 
 ## Управление
@@ -61,44 +65,52 @@ docker compose exec app bash           # Shell в контейнере
 
 ```
 file_collection/
+├── index.php               # Front controller (роутинг по $_SERVER['FC_ROUTE'] / ?route=)
+├── login.php, admin.php, dashboard.php, profile.php,
+│   download.php, delete.php, logout.php, install.php   # тонкие обёртки URL → index.php
 ├── config/
-│   └── config.php          # Настройки (БД, файлы, расширения)
+│   ├── config.php          # Чтение ENV / config.local.php (BD, файлы, лимиты)
+│   ├── config.local.php.example  # Пример секретов для хостинга (копируется в config.local.php)
+│   └── container.php       # Сборка зависимостей (DI)
+├── src/
+│   ├── Bootstrap.php       # Автозагрузка, заголовки безопасности, сессия, ошибки
+│   ├── Container.php       # Минимальный DI-контейнер
+│   ├── View.php            # Рендер шаблонов + экранирование
+│   ├── Http/               # Request, Response, Csrf, Flash
+│   ├── Database/           # Connection (ленивое PDO), Migrator
+│   ├── Repository/         # UserRepository, ClassRepository, UploadRepository
+│   ├── Service/            # AuthService, StudentService, ClassService, FileService
+│   ├── Storage/            # FileStorage (пути внутри uploads/)
+│   ├── Validation/         # Validator (логин, пароль, ФИО, загрузка файлов)
+│   ├── Util/               # Format (размер, дата)
+│   └── Controller/         # Home, Auth, Dashboard, Admin, File, Install
+├── templates/
+│   ├── layout.php, home.php, login.php, dashboard.php, profile.php, install.php, admin.php
+│   ├── admin/              # students.php, classes.php, files.php
+│   └── partials/alerts.php # Уведомления
+├── assets/                 # app.css, app.js (подтверждения без inline-скриптов, CSP)
 ├── bin/
-│   ├── migrate.php         # Авто-мигратор схемы БД
+│   ├── migrate.php         # Применение миграций из CLI
 │   ├── create-admin.php    # Создание первого администратора
 │   └── storage-audit.php   # Сверка БД и файлов на диске
-├── docker/
-│   └── apache.conf         # Конфиг Apache
-├── includes/
-│   ├── bootstrap.php       # Заголовки безопасности, обработчик исключений
-│   ├── db.php              # PDO подключение
-│   ├── auth.php            # Аутентификация, роли, CRUD учеников
-│   ├── functions.php       # Классы, файлы, утилиты
-│   └── view.php            # Шаблонизатор
 ├── sql/
 │   ├── 001_initial.sql     # Единая начальная схема БД
-│   └── migrations/
-│       └── 002_indexes.sql # Версионированные миграции
-├── templates/
-│   ├── layout.php          # Основной layout
-│   └── partials/
-│       └── alerts.php      # Уведомления
-├── uploads/                # Директория файлов (в Docker — volume uploads_data)
-├── Dockerfile
-├── docker-compose.yml
-├── admin.php               # Админ-панель (ученики, классы, файлы)
-├── dashboard.php           # Кабинет ученика
-├── delete.php              # Удаление файла
-├── download.php            # Скачивание файла
-├── index.php               # Главная
-├── login.php               # Вход
-├── logout.php              # Выход
-├── profile.php             # Профиль + смена пароля
-├── AGENTS.md               # Инструкции для агентов и разработчиков
-├── analysis.md             # Результаты анализа проекта
-├── refactoring_plan.md     # План рефакторинга по фазам
+│   └── migrations/         # Версионированные миграции
+├── docker/apache.conf      # Конфиг Apache (запрет доступа к служебным каталогам)
+├── .htaccess               # Аналогичные запреты для виртуального хостинга
+├── uploads/                # Файлы пользователей (в Docker — volume uploads_data)
+├── Dockerfile, docker-compose.yml
+├── AGENTS.md, analysis.md, refactoring_plan.md
 └── README.md
 ```
+
+## Развёртывание на виртуальном хостинге (TimeWeb, без Docker)
+
+1. Скопируйте файлы проекта в корень сайта (`public_html`). Каталог `uploads/` должен быть доступен на запись PHP.
+2. Создайте БД и пользователя MySQL 8, затем скопируйте `config/config.local.php.example` в `config/config.local.php` и укажите `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`, случайный `SETUP_TOKEN` и `SESSION_COOKIE_SECURE=1` для HTTPS. Файл исключён из Git и `config/` закрыт от веба через `.htaccess`.
+3. Откройте сайт: схема БД создастся автоматически при первом запросе (таблица `schema_migrations`).
+4. Создайте учителя на странице `/install.php` (нужен `SETUP_TOKEN`) — CLI и SSH на хостинге не требуются.
+5. Проверьте, что `.htaccess` применяется: `/config/config.php`, `/src/View.php`, `/sql/001_initial.sql`, `/.env` должны отдавать 403.
 
 ## Схема БД
 

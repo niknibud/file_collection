@@ -22,6 +22,8 @@ services:
       - ADMIN_USERNAME=${ADMIN_USERNAME:-}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
       - ADMIN_FULL_NAME=${ADMIN_FULL_NAME:-Администратор}
+      # Токен однократной веб-установки админа (install.php); пусто — установка отключена
+      - SETUP_TOKEN=${SETUP_TOKEN:-}
 
   mysql:
     image: mysql:8.0.46
