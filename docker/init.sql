@@ -1,10 +1,17 @@
 -- Инициализация базы данных при первом запуске MySQL
+-- Синхронизировано с sql/schema.sql
+
 CREATE DATABASE IF NOT EXISTS file_collection
     CHARACTER SET utf8mb4
     COLLATE utf8mb4_unicode_ci;
 
 USE file_collection;
 
+-- Роли пользователей
+-- admin — учитель (видит всех, может создавать учеников)
+-- student — ученик (видит только свои файлы)
+
+-- Классы (7А, 9Б, 11В и т.д.)
 CREATE TABLE IF NOT EXISTS classes (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(20) NOT NULL UNIQUE,
@@ -27,6 +34,7 @@ CREATE TABLE IF NOT EXISTS users (
     FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Загруженные файлы
 CREATE TABLE IF NOT EXISTS uploads (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id INT UNSIGNED NOT NULL,
@@ -40,3 +48,8 @@ CREATE TABLE IF NOT EXISTS uploads (
     INDEX idx_user_id (user_id),
     INDEX idx_created_at (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Временная учётная запись админа для разработки (пароль: password).
+-- Подлежит обязательной замене и удалению из SQL на фазе P2.
+INSERT IGNORE INTO users (username, password_hash, full_name, role)
+VALUES ('admin', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Администратор', 'admin');
