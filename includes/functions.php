@@ -288,5 +288,6 @@ function generateCsrfToken(): string
 function verifyCsrfToken(string $token): bool
 {
     initSession();
-    return hash_equals($_SESSION['csrf_token'] ?? '', $token);
+    $storedToken = $_SESSION['csrf_token'] ?? '';
+    return $token !== '' && $storedToken !== '' && hash_equals($storedToken, $token);
 }
