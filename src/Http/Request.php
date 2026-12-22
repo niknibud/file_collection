@@ -64,7 +64,7 @@ final class Request
         return $script === 'index.php' ? 'index' : preg_replace('/\.php$/', '', $script) ?? 'index';
     }
 
-    public function ip(): string
+    public static function ip(): string
     {
         return substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
     }

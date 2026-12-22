@@ -13,7 +13,14 @@ if (PHP_SAPI !== 'cli') {
     exit('Только CLI.');
 }
 
-require_once __DIR__ . '/../includes/db.php';
+use App\Bootstrap;
+use App\Repository\UserRepository;
+use App\Validation\Validator;
+
+require_once __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../config/container.php';
+
+Bootstrap::init();
 
 function readInput(string $prompt): string
 {
@@ -36,35 +43,31 @@ if ($password === '') {
     $password = readInput('Пароль администратора (мин. 8 символов): ');
 }
 
-if (mb_strlen($username) < 3 || mb_strlen($username) > 50) {
-    fwrite(STDERR, "Логин должен содержать от 3 до 50 символов.\n");
-    exit(1);
-}
-if (mb_strlen($password) < 8) {
-    fwrite(STDERR, "Пароль должен содержать не менее 8 символов.\n");
-    exit(1);
-}
-if ($fullName === '' || mb_strlen($fullName) > 100) {
-    fwrite(STDERR, "ФИО должно содержать от 1 до 100 символов.\n");
-    exit(1);
-}
+try {
+    if ($error = Validator::username($username)) {
+        fwrite(STDERR, $error . "\n");
+        exit(1);
+    }
+    if ($error = Validator::password($password, 8)) {
+        fwrite(STDERR, $error . "\n");
+        exit(1);
+    }
+    if ($error = Validator::fullName($fullName)) {
+        fwrite(STDERR, $error . "\n");
+        exit(1);
+    }
 
-$stmt = $pdo->prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1");
-$stmt->execute();
-if ($stmt->fetchColumn() !== false) {
-    fwrite(STDERR, "Администратор уже существует. Создание нового админа не требуется.\n");
+    /** @var UserRepository $users */
+    $users = $container->get(UserRepository::class);
+    if ($users->hasAdmin()) {
+        fwrite(STDERR, "Администратор уже существует. Создание нового админа не требуется.\n");
+        exit(1);
+    }
+
+    $users->insertAdmin($username, password_hash($password, PASSWORD_DEFAULT), $fullName, true);
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Ошибка создания администратора: ' . $e->getMessage() . "\n");
     exit(1);
 }
-
-$hash = password_hash($password, PASSWORD_DEFAULT);
-$stmt = $pdo->prepare("
-    INSERT INTO users (username, password_hash, full_name, role, must_change_password)
-    VALUES (:username, :hash, :full_name, 'admin', 1)
-");
-$stmt->execute([
-    ':username'  => $username,
-    ':hash'      => $hash,
-    ':full_name' => $fullName,
-]);
 
 echo "Администратор «{$username}» создан. При первом входе потребуется сменить пароль.\n";

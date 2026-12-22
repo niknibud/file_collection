@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Database;
 
+use App\Http\Response;
 use PDO;
 use PDOException;
+use Throwable;
 
 /**
  * Ленивое подключение к БД: PDO создаётся только при первом обращении.
@@ -14,12 +16,32 @@ use PDOException;
 final class Connection
 {
     private ?PDO $pdo = null;
+    private bool $migrated = false;
 
     public function getPdo(): PDO
     {
         $pdo = $this->getPdoOrRaw();
-        (new Migrator($this))->run();
+        if (!$this->migrated) {
+            try {
+                (new Migrator($this))->run();
+            } catch (Throwable $e) {
+                error_log('Ошибка миграции БД: ' . $e->getMessage());
+                $this->fail('Не удалось подготовить схему базы данных.', $e);
+            }
+            $this->migrated = true;
+        }
         return $pdo;
+    }
+
+    /**
+     * Для CLI пробрасывает исключение, для веб-запроса отдаёт аккуратную страницу 503.
+     */
+    private function fail(string $message, Throwable $e): never
+    {
+        if (PHP_SAPI === 'cli') {
+            throw $e;
+        }
+        (new Response())->errorPage(503, 'Сервис временно недоступен', $message . ' Попробуйте позже.');
     }
 
     /**
@@ -40,7 +62,7 @@ final class Connection
             ]);
         } catch (PDOException $e) {
             error_log('Ошибка подключения к БД: ' . $e->getMessage());
-            throw $e;
+            $this->fail('Не удалось подключиться к базе данных.', $e);
         }
 
         return $this->pdo;

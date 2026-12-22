@@ -5,6 +5,11 @@
 
 declare(strict_types=1);
 
+// Автозагрузчик нужен до создания первого объекта контейнера:
+// config/config.php намеренно подключает только конфигурацию, без кода приложения.
+require_once dirname(__DIR__) . '/src/Bootstrap.php';
+\App\Bootstrap::registerAutoloader();
+
 use App\Container;
 use App\Database\Connection;
 use App\Http\Csrf;

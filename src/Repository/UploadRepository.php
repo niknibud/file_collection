@@ -70,6 +70,23 @@ final class UploadRepository
         return $stmt->fetchAll();
     }
 
+    /**
+     * @return array{file_count: int, total_size: int}
+     */
+    public function getStats(int $userId): array
+    {
+        $stmt = $this->connection->getPdo()->prepare('
+            SELECT COUNT(*) AS file_count, COALESCE(SUM(file_size), 0) AS total_size
+            FROM uploads WHERE user_id = :user_id
+        ');
+        $stmt->execute([':user_id' => $userId]);
+        $row = $stmt->fetch() ?: [];
+        return [
+            'file_count' => (int) ($row['file_count'] ?? 0),
+            'total_size' => (int) ($row['total_size'] ?? 0),
+        ];
+    }
+
     public function insert(int $userId, string $originalName, string $relativePath, int $size, string $mime): int
     {
         $storedName = basename($relativePath);

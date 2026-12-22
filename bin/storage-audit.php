@@ -12,62 +12,63 @@ if (PHP_SAPI !== 'cli') {
     exit('Только CLI.');
 }
 
-require_once __DIR__ . '/../includes/functions.php';
+use App\Bootstrap;
+use App\Repository\UploadRepository;
+use App\Storage\FileStorage;
+
+require_once __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../config/container.php';
+
+Bootstrap::init();
 
 $fix = in_array('--fix', $argv ?? [], true);
-$base = realpath(UPLOAD_DIR);
+/** @var FileStorage $storage */
+$storage = $container->get(FileStorage::class);
+$base = $storage->basePath();
 
-if ($base === false) {
-    fwrite(STDERR, "Каталог загрузок не найден: " . UPLOAD_DIR . "\n");
+if ($base === null) {
+    fwrite(STDERR, 'Каталог загрузок не найден: ' . UPLOAD_DIR . "\n");
     exit(1);
 }
 
+/** @var UploadRepository $uploads */
+$uploads = $container->get(UploadRepository::class);
 $missingFiles = [];
-$stmt = $pdo->query('SELECT id, file_path FROM uploads ORDER BY id');
 $dbPaths = [];
-foreach ($stmt->fetchAll() as $row) {
-    $relative = ltrim(str_replace('\\', '/', (string) $row['file_path']), '/');
+foreach ($uploads->getAllFilePaths() as $row) {
+    $relative = ltrim(str_replace('\\', '/', $row['file_path']), '/');
     $dbPaths[$relative] = true;
-    if (resolveUploadPath($relative) === null) {
-        $missingFiles[] = ['id' => (int) $row['id'], 'path' => $relative];
+    if ($storage->resolve($relative) === null) {
+        $missingFiles[] = ['id' => $row['id'], 'path' => $relative];
     }
 }
 
 $orphanFiles = [];
-$iterator = new RecursiveIteratorIterator(
-    new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS),
-    RecursiveIteratorIterator::CHILD_FIRST
-);
-foreach ($iterator as $item) {
-    /** @var SplFileInfo $item */
-    if (!$item->isFile() || str_starts_with($item->getFilename(), '.')) {
-        continue;
-    }
-    $relative = substr($item->getPathname(), strlen($base) + 1);
+foreach ($storage->allFiles() as $relative) {
     if (!isset($dbPaths[$relative])) {
-        $orphanFiles[] = $item->getPathname();
+        $orphanFiles[] = $relative;
     }
 }
 
-echo "Записей в БД: " . count($dbPaths) . "; записей без файла: " . count($missingFiles)
-    . "; файлов без записи: " . count($orphanFiles) . "\n";
+echo 'Записей в БД: ' . count($dbPaths) . '; записей без файла: ' . count($missingFiles)
+    . '; файлов без записи: ' . count($orphanFiles) . "\n";
 
 foreach ($missingFiles as $row) {
     echo "  [БД без файла] id={$row['id']} path={$row['path']}\n";
     if ($fix) {
-        $del = $pdo->prepare('DELETE FROM uploads WHERE id = :id');
-        $del->execute([':id' => $row['id']]);
+        $uploads->deleteOrphanById($row['id']);
         echo "    -> запись удалена\n";
     }
 }
 
-foreach ($orphanFiles as $path) {
-    echo "  [Файл без БД] {$path}\n";
+foreach ($orphanFiles as $relative) {
+    $full = $base . DIRECTORY_SEPARATOR . $relative;
+    echo "  [Файл без БД] {$full}\n";
     if ($fix) {
-        if (@unlink($path)) {
+        if (@unlink($full)) {
             echo "    -> файл удалён\n";
         } else {
-            error_log('storage-audit: не удалось удалить сироту ' . $path);
+            error_log('storage-audit: не удалось удалить сироту ' . $full);
             echo "    -> ОШИБКА удаления (см. логи)\n";
         }
     }
