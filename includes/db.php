@@ -3,6 +3,7 @@
  * Подключение к базе данных (PDO)
  */
 
+require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/../config/config.php';
 
 try {
@@ -14,5 +15,10 @@ try {
     ];
     $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
 } catch (PDOException $e) {
-    die('Ошибка подключения к базе данных: ' . htmlspecialchars($e->getMessage()));
+    error_log('Ошибка подключения к БД: ' . $e->getMessage());
+    if (PHP_SAPI !== 'cli') {
+        http_response_code(503);
+        die('Ошибка подключения к базе данных. Попробуйте позже.');
+    }
+    throw $e;
 }
