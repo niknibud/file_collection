@@ -1,22 +1,24 @@
 FROM php:8.2-apache
 
-# Устанавливаем зависимости для компиляции расширений
-RUN apt-get update && apt-get install -y \
-    libpng-dev \
-    libjpeg-dev \
-    libonig-dev \
-    libfreetype6-dev \
+# Устанавливаем зависимости для сборки расширений
+RUN apt-get update && apt-get install -y --no-install-recommends \
     default-libmysqlclient-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Устанавливаем расширения
-RUN docker-php-ext-install pdo_mysql mbstring
+# Устанавливаем расширения (fileinfo входит в PHP 8.2 по умолчанию)
+RUN docker-php-ext-install pdo_mysql
 
-# Включаем подхват переменных окружения
-RUN echo 'variables_order = "EGPCS"' > /usr/local/etc/php/conf.d/docker-vars.ini
-
-# Включаем mod_rewrite
-RUN a2enmod rewrite
+# Настройки PHP: лимиты загрузки, скрытие ошибок, логирование в stderr
+RUN { \
+        echo 'upload_max_filesize=100M'; \
+        echo 'post_max_size=105M'; \
+        echo 'memory_limit=256M'; \
+        echo 'max_execution_time=60'; \
+        echo 'display_errors=Off'; \
+        echo 'log_errors=On'; \
+        echo 'error_log=/dev/stderr'; \
+        echo 'date.timezone=UTC'; \
+    } > /usr/local/etc/php/conf.d/app.ini
 
 # Настраиваем Apache
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
@@ -24,10 +26,9 @@ COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
 # Копируем приложение
 COPY --chown=www-data:www-data . /var/www/html
 
-# Создаём директорию uploads и даём права
+# Директория загруженных файлов (монтируется отдельным именованным volume)
 RUN mkdir -p /var/www/html/uploads && chown -R www-data:www-data /var/www/html/uploads
 
-# Открываем порт
 EXPOSE 80
 
 CMD ["apache2-foreground"]
