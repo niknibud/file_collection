@@ -110,36 +110,52 @@ function createStudent(string $username, string $password, string $fullName, ?in
 
     $errors = [];
 
-    if (strlen($username) < 3 || strlen($username) > 50) {
+    $username = trim($username);
+    $fullName = trim($fullName);
+
+    if (mb_strlen($username) < 3 || mb_strlen($username) > 50) {
         $errors[] = 'Имя пользователя: от 3 до 50 символов.';
     }
-    if (strlen($password) < 6) {
+    if (mb_strlen($password) < 6) {
         $errors[] = 'Пароль: минимум 6 символов.';
     }
-    if (empty(trim($fullName))) {
+    if ($fullName === '') {
         $errors[] = 'Укажите ФИО ученика.';
+    }
+    if (mb_strlen($fullName) > 100) {
+        $errors[] = 'ФИО ученика: не более 100 символов.';
+    }
+
+    if ($classId !== null && $classId > 0) {
+        $stmt = $pdo->prepare('SELECT id FROM classes WHERE id = :id');
+        $stmt->execute([':id' => $classId]);
+        if (!$stmt->fetchColumn()) {
+            $errors[] = 'Указанный класс не существует.';
+        }
+    } else {
+        $classId = null;
     }
 
     if (!empty($errors)) {
         return ['success' => false, 'errors' => $errors];
     }
 
-    // Проверка уникальности
-    $stmt = $pdo->prepare('SELECT COUNT(*) FROM users WHERE username = :username');
-    $stmt->execute([':username' => $username]);
-    if ($stmt->fetchColumn() > 0) {
-        return ['success' => false, 'errors' => ['Пользователь с таким именем уже существует.']];
-    }
-
     $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-    $stmt = $pdo->prepare('INSERT INTO users (username, password_hash, full_name, class_id, role) VALUES (:username, :hash, :full_name, :class_id, :role)');
-    $stmt->execute([
-        ':username'  => $username,
-        ':hash'      => $passwordHash,
-        ':full_name' => trim($fullName),
-        ':class_id'  => $classId ?: null,
-        ':role'      => 'student',
-    ]);
+    try {
+        $stmt = $pdo->prepare('INSERT INTO users (username, password_hash, full_name, class_id, role) VALUES (:username, :hash, :full_name, :class_id, :role)');
+        $stmt->execute([
+            ':username'  => $username,
+            ':hash'      => $passwordHash,
+            ':full_name' => $fullName,
+            ':class_id'  => $classId,
+            ':role'      => 'student',
+        ]);
+    } catch (PDOException $e) {
+        if ($e->getCode() === '23000') {
+            return ['success' => false, 'errors' => ['Пользователь с таким именем уже существует.']];
+        }
+        throw $e;
+    }
 
     return ['success' => true];
 }

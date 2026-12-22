@@ -50,11 +50,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'create_studen
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         $error = 'Ошибка безопасности.';
     } else {
+        $classId = (isset($_POST['class_id']) && $_POST['class_id'] !== '')
+            ? (int) $_POST['class_id']
+            : null;
         $result = createStudent(
             $_POST['username'] ?? '',
             $_POST['password'] ?? '',
             $_POST['full_name'] ?? '',
-            $_POST['class_id'] ?? null
+            $classId
         );
         if ($result['success']) {
             header('Location: admin.php?tab=students&message=Ученик создан.');

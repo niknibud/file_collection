@@ -29,8 +29,12 @@ function createClass(string $name, ?string $teacherName = null): array
     $errors = [];
 
     $name = trim($name);
-    if (strlen($name) < 1 || strlen($name) > 20) {
+    $teacherName = $teacherName !== null ? trim($teacherName) : null;
+    if (mb_strlen($name) < 1 || mb_strlen($name) > 20) {
         $errors[] = 'Название класса: от 1 до 20 символов.';
+    }
+    if ($teacherName !== null && mb_strlen($teacherName) > 100) {
+        $errors[] = 'Имя классного руководителя: не более 100 символов.';
     }
 
     if (!empty($errors)) {
@@ -39,7 +43,7 @@ function createClass(string $name, ?string $teacherName = null): array
 
     try {
         $stmt = $pdo->prepare('INSERT INTO classes (name, teacher_name) VALUES (:name, :teacher)');
-        $stmt->execute([':name' => $name, ':teacher' => $teacherName ?: null]);
+        $stmt->execute([':name' => $name, ':teacher' => $teacherName !== '' ? $teacherName : null]);
         return ['success' => true];
     } catch (PDOException $e) {
         if ($e->getCode() == 23000) {
@@ -88,7 +92,7 @@ function getStudent(int $studentId): ?array
 function getAllStudents(): array
 {
     global $pdo;
-    $stmt = $pdo->query('
+    $stmt = $pdo->prepare('
         SELECT u.*, c.name as class_name 
         FROM users u 
         LEFT JOIN classes c ON u.class_id = c.id 
