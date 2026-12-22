@@ -21,8 +21,9 @@ if ($currentUser['role'] !== 'student') {
     exit;
 }
 
-$message = $_GET['message'] ?? null;
-$error = $_GET['error'] ?? null;
+$flash = getFlashMessages();
+$message = $flash['message'];
+$error = $flash['error'];
 
 // Загрузка файла
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['file'])) {
@@ -31,7 +32,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['file'])) {
     } else {
         $result = uploadFile($currentUser['id'], $_FILES['file']);
         if ($result['success']) {
-            header('Location: dashboard.php?message=Файл загружен!');
+            setFlash('message', 'Файл загружен!');
+            header('Location: dashboard.php');
             exit;
         }
         $error = implode(' ', $result['errors']);

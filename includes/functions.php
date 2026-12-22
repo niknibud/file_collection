@@ -291,3 +291,36 @@ function verifyCsrfToken(string $token): bool
     $storedToken = $_SESSION['csrf_token'] ?? '';
     return $token !== '' && $storedToken !== '' && hash_equals($storedToken, $token);
 }
+
+/**
+ * Сохранить одноразовое сообщение в сессии
+ */
+function setFlash(string $type, string $message): void
+{
+    initSession();
+    $_SESSION['flash'] = ['type' => $type, 'message' => $message];
+}
+
+/**
+ * Забрать и очистить одноразовое сообщение
+ */
+function takeFlash(): array
+{
+    initSession();
+    $flash = $_SESSION['flash'] ?? null;
+    unset($_SESSION['flash']);
+    return is_array($flash) ? $flash : [];
+}
+
+/**
+ * Вернуть сообщения в формате для partials/alerts.php
+ */
+function getFlashMessages(): array
+{
+    $flash = takeFlash();
+    $type = $flash['type'] ?? '';
+    return [
+        'message' => $type === 'message' ? ($flash['message'] ?? null) : null,
+        'error'   => $type === 'error' ? ($flash['message'] ?? null) : null,
+    ];
+}

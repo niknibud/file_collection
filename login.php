@@ -12,6 +12,8 @@ if (isLoggedIn()) {
 }
 
 $errors = [];
+$flash = getFlashMessages();
+$message = $flash['message'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
@@ -40,7 +42,7 @@ ob_start();
             <div class="card-body p-4">
                 <h2 class="text-center mb-4">Вход в систему</h2>
 
-                <?php echo $view->partial('alerts', compact('errors')); ?>
+                <?php echo $view->partial('alerts', compact('message', 'errors')); ?>
 
                 <form method="POST" action="">
                     <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
@@ -64,8 +66,6 @@ ob_start();
 <?php
 $content = ob_get_clean();
 
-require_once __DIR__ . '/includes/view.php';
-$view = new View();
 $view->setLayout('layout');
 $view->render('login', [
     'pageTitle' => 'Вход — File Collection',

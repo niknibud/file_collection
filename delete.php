@@ -19,10 +19,11 @@ if ($fileId <= 0) {
 }
 
 if (deleteFile($fileId, $currentUser['id'], $currentUser['role'])) {
-    $redirect = $currentUser['role'] === 'admin' ? 'admin.php' : 'dashboard.php';
-    header("Location: {$redirect}?message=Файл удалён.");
+    setFlash('message', 'Файл удалён.');
 } else {
-    $redirect = $currentUser['role'] === 'admin' ? 'admin.php' : 'dashboard.php';
-    header("Location: {$redirect}?error=Файл не найден.");
+    setFlash('error', 'Файл не найден.');
 }
+
+$redirect = $currentUser['role'] === 'admin' ? 'admin.php?tab=files' : 'dashboard.php';
+header('Location: ' . $redirect);
 exit;

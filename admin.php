@@ -14,8 +14,9 @@ if (!isAdmin()) {
 }
 
 $currentUser = getCurrentUser();
-$message = $_GET['message'] ?? null;
-$error = $_GET['error'] ?? null;
+$flash = getFlashMessages();
+$message = $flash['message'];
+$error = $flash['error'];
 $tab = $_GET['tab'] ?? 'students';
 
 // ========================
@@ -29,7 +30,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'create_class'
     } else {
         $result = createClass($_POST['class_name'] ?? '', $_POST['teacher_name'] ?? null);
         if ($result['success']) {
-            header('Location: admin.php?tab=classes&message=Класс создан.');
+            setFlash('message', 'Класс создан.');
+            header('Location: admin.php?tab=classes');
             exit;
         }
         $error = implode(' ', $result['errors']);
@@ -60,7 +62,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'create_studen
             $classId
         );
         if ($result['success']) {
-            header('Location: admin.php?tab=students&message=Ученик создан.');
+            setFlash('message', 'Ученик создан.');
+            header('Location: admin.php?tab=students');
             exit;
         }
         $error = implode(' ', $result['errors']);
@@ -75,7 +78,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'reset_passwor
         $studentId = (int) ($_POST['student_id'] ?? 0);
         $newPassword = $_POST['new_password'] ?? '';
         if (resetStudentPassword($studentId, $newPassword)) {
-            header('Location: admin.php?tab=students&message=Пароль ученика изменён.');
+            setFlash('message', 'Пароль ученика изменён.');
+            header('Location: admin.php?tab=students');
             exit;
         }
         $error = 'Не удалось изменить пароль.';

@@ -1,3 +1,8 @@
+<?php
+$message = $message ?? null;
+$error = $error ?? null;
+$errors = $errors ?? [];
+?>
 <?php if ($message): ?>
     <div class="alert alert-success alert-dismissible fade show" role="alert">
         <?= htmlspecialchars($message) ?>
