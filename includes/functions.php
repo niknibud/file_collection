@@ -148,53 +148,130 @@ function getUserStats(int $userId): array
 }
 
 /**
+ * Очистить имя файла от путей и управляющих символов
+ */
+function sanitizeOriginalName(string $name): string
+{
+    $name = basename(str_replace('\\', '/', $name));
+    $name = preg_replace('/[\x00-\x1F\x7F]/u', '', $name) ?? '';
+    $name = trim($name);
+    if ($name === '' || $name === '.' || $name === '..') {
+        return '';
+    }
+    return mb_substr($name, 0, 200);
+}
+
+/**
+ * Безопасный абсолютный путь к файлу внутри UPLOAD_DIR
+ */
+function resolveUploadPath(string $filePath): ?string
+{
+    $base = realpath(UPLOAD_DIR);
+    if ($base === false) {
+        return null;
+    }
+    $candidate = $base . DIRECTORY_SEPARATOR . ltrim(str_replace('\\', '/', $filePath), '/');
+    $full = realpath($candidate);
+    if ($full === false || !str_starts_with($full, $base . DIRECTORY_SEPARATOR) || !is_file($full)) {
+        return null;
+    }
+    return $full;
+}
+
+/**
+ * Получить запись о файле с проверкой прав доступа
+ */
+function findUploadForUser(int $fileId, int $userId, string $userRole): ?array
+{
+    global $pdo;
+
+    if ($userRole === 'admin') {
+        $stmt = $pdo->prepare('SELECT * FROM uploads WHERE id = :id');
+        $stmt->execute([':id' => $fileId]);
+    } else {
+        $stmt = $pdo->prepare('SELECT * FROM uploads WHERE id = :id AND user_id = :user_id');
+        $stmt->execute([':id' => $fileId, ':user_id' => $userId]);
+    }
+
+    $file = $stmt->fetch();
+    return $file ?: null;
+}
+
+/**
  * Загрузить файл
  */
 function uploadFile(int $userId, array $file): array
 {
     global $pdo;
 
-    if (!is_array($file) || !isset($file['error'], $file['name'], $file['size'], $file['tmp_name'])) {
+    if (!isset($file['error'], $file['name'], $file['size'], $file['tmp_name'])) {
         return ['success' => false, 'errors' => ['Файл не был загружен или превышен лимит запроса.']];
     }
 
     if ($file['error'] !== UPLOAD_ERR_OK) {
-        return ['success' => false, 'errors' => ['Ошибка загрузки файла.']];
+        $messages = [
+            UPLOAD_ERR_INI_SIZE   => 'Файл слишком большой (превышен лимит сервера).',
+            UPLOAD_ERR_FORM_SIZE  => 'Файл слишком большой.',
+            UPLOAD_ERR_PARTIAL    => 'Файл загружен частично. Повторите попытку.',
+            UPLOAD_ERR_NO_FILE    => 'Выберите файл для загрузки.',
+            UPLOAD_ERR_NO_TMP_DIR => 'Ошибка сервера: отсутствует временная директория.',
+            UPLOAD_ERR_CANT_WRITE => 'Ошибка сервера: не удалось сохранить файл.',
+        ];
+        return ['success' => false, 'errors' => [$messages[$file['error']] ?? 'Ошибка загрузки файла.']];
     }
 
-    if ($file['size'] > MAX_FILE_SIZE) {
-        return ['success' => false, 'errors' => ['Файл слишком большой. Максимум: ' . round(MAX_FILE_SIZE / 1024 / 1024) . ' МБ.']];
+    $size = (int) $file['size'];
+    if ($size <= 0 || $size > MAX_FILE_SIZE) {
+        return ['success' => false, 'errors' => ['Файл пустой или слишком большой. Максимум: ' . round(MAX_FILE_SIZE / 1024 / 1024) . ' МБ.']];
     }
 
-    $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    $originalName = sanitizeOriginalName((string) $file['name']);
+    $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
     if (!in_array($extension, ALLOWED_EXTENSIONS, true)) {
         return ['success' => false, 'errors' => ['Недопустимый тип файла.']];
     }
 
+    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+    $detectedMime = $finfo ? finfo_file($finfo, $file['tmp_name']) : false;
+    if ($finfo) {
+        finfo_close($finfo);
+    }
+    if (!is_string($detectedMime) || !in_array($detectedMime, ALLOWED_MIME_TYPES[$extension] ?? [], true)) {
+        return ['success' => false, 'errors' => ['Содержимое файла не соответствует его расширению.']];
+    }
+    if (in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'bmp'], true) && @getimagesize($file['tmp_name']) === false) {
+        return ['success' => false, 'errors' => ['Файл изображения повреждён.']];
+    }
+
     $storedName = bin2hex(random_bytes(16)) . '.' . $extension;
-    $userDir = UPLOAD_DIR . $userId . '/';
-    if (!is_dir($userDir)) {
-        mkdir($userDir, 0755, true);
+    $userDir = rtrim(UPLOAD_DIR, '/\\') . DIRECTORY_SEPARATOR . $userId;
+    if (!is_dir($userDir) && !mkdir($userDir, 0755, true) && !is_dir($userDir)) {
+        return ['success' => false, 'errors' => ['Не удалось создать директорию для файлов.']];
     }
 
     $relativePath = $userId . '/' . $storedName;
-
-    if (!move_uploaded_file($file['tmp_name'], $userDir . $storedName)) {
+    $destination = $userDir . DIRECTORY_SEPARATOR . $storedName;
+    if (!move_uploaded_file($file['tmp_name'], $destination)) {
         return ['success' => false, 'errors' => ['Не удалось сохранить файл.']];
     }
 
-    $stmt = $pdo->prepare('
-        INSERT INTO uploads (user_id, original_name, stored_name, file_path, file_size, mime_type)
-        VALUES (:user_id, :original_name, :stored_name, :file_path, :file_size, :mime_type)
-    ');
-    $stmt->execute([
-        ':user_id'       => $userId,
-        ':original_name' => $file['name'],
-        ':stored_name'   => $storedName,
-        ':file_path'     => $relativePath,
-        ':file_size'     => $file['size'],
-        ':mime_type'     => ($file['type'] ?? '') !== '' ? $file['type'] : null,
-    ]);
+    try {
+        $stmt = $pdo->prepare('
+            INSERT INTO uploads (user_id, original_name, stored_name, file_path, file_size, mime_type)
+            VALUES (:user_id, :original_name, :stored_name, :file_path, :file_size, :mime_type)
+        ');
+        $stmt->execute([
+            ':user_id'       => $userId,
+            ':original_name' => $originalName,
+            ':stored_name'   => $storedName,
+            ':file_path'     => $relativePath,
+            ':file_size'     => $size,
+            ':mime_type'     => $detectedMime,
+        ]);
+    } catch (Throwable $e) {
+        @unlink($destination);
+        throw $e;
+    }
 
     return ['success' => true, 'file_id' => (int) $pdo->lastInsertId()];
 }
@@ -204,28 +281,17 @@ function uploadFile(int $userId, array $file): array
  */
 function downloadFile(int $fileId, int $userId, string $userRole): ?array
 {
-    global $pdo;
-
-    if ($userRole === 'admin') {
-        // Админ может скачать любой файл
-        $stmt = $pdo->prepare('SELECT * FROM uploads WHERE id = :id');
-        $stmt->execute([':id' => $fileId]);
-    } else {
-        // Ученик — только свои
-        $stmt = $pdo->prepare('SELECT * FROM uploads WHERE id = :id AND user_id = :user_id');
-        $stmt->execute([':id' => $fileId, ':user_id' => $userId]);
-    }
-
-    $file = $stmt->fetch();
-    if (!$file) {
+    $file = findUploadForUser($fileId, $userId, $userRole);
+    if ($file === null) {
         return null;
     }
 
-    $fullPath = UPLOAD_DIR . $file['file_path'];
-    if (!file_exists($fullPath)) {
+    $fullPath = resolveUploadPath($file['file_path']);
+    if ($fullPath === null) {
         return null;
     }
 
+    $file['full_path'] = $fullPath;
     return $file;
 }
 
@@ -236,26 +302,25 @@ function deleteFile(int $fileId, int $userId, string $userRole): bool
 {
     global $pdo;
 
-    if ($userRole === 'admin') {
-        $stmt = $pdo->prepare('SELECT * FROM uploads WHERE id = :id');
-        $stmt->execute([':id' => $fileId]);
-    } else {
-        $stmt = $pdo->prepare('SELECT * FROM uploads WHERE id = :id AND user_id = :user_id');
-        $stmt->execute([':id' => $fileId, ':user_id' => $userId]);
-    }
-
-    $file = $stmt->fetch();
-    if (!$file) {
+    $file = findUploadForUser($fileId, $userId, $userRole);
+    if ($file === null) {
         return false;
     }
 
-    $fullPath = UPLOAD_DIR . $file['file_path'];
-    if (file_exists($fullPath)) {
-        unlink($fullPath);
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare('DELETE FROM uploads WHERE id = :id');
+        $stmt->execute([':id' => $fileId]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
     }
 
-    $stmt = $pdo->prepare('DELETE FROM uploads WHERE id = :id');
-    $stmt->execute([':id' => $fileId]);
+    $fullPath = resolveUploadPath($file['file_path']);
+    if ($fullPath !== null && !@unlink($fullPath)) {
+        error_log('Не удалось удалить файл с диска: ' . $fullPath);
+    }
 
     return true;
 }
