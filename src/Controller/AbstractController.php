@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller;
+
+use App\Container;
+use App\Http\Csrf;
+use App\Http\Flash;
+use App\Http\Request;
+use App\Http\Response;
+use App\Service\AuthService;
+use App\View;
+
+abstract class AbstractController
+{
+    protected Request $request;
+    protected Response $response;
+    protected View $view;
+    protected AuthService $auth;
+    protected Flash $flash;
+    protected Csrf $csrf;
+
+    public function __construct(protected readonly Container $container)
+    {
+        $this->request = $container->get(Request::class);
+        $this->response = $container->get(Response::class);
+        $this->view = $container->get(View::class);
+        $this->auth = $container->get(AuthService::class);
+        $this->flash = $container->get(Flash::class);
+        $this->csrf = $container->get(Csrf::class);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    protected function render(string $template, array $data = []): void
+    {
+        $user = $this->auth->currentUser();
+        $this->response->render($this->view, $template, array_merge([
+            'csrfToken'          => $this->csrf->token(),
+            'flash'              => $this->flash->take(),
+            'user'               => $user,
+            'isAuthenticated'    => $user !== null,
+            'mustChangePassword' => (bool) ($user['must_change_password'] ?? false),
+            'currentPage'        => '',
+            'pageTitle'          => 'File Collection',
+            'message'            => null,
+            'errors'             => [],
+        ], $data));
+    }
+
+    protected function requireLogin(): ?array
+    {
+        $user = $this->auth->currentUser();
+        if ($user === null) {
+            $this->response->redirect('login.php');
+        }
+        return $user;
+    }
+
+    protected function requireAdmin(): array
+    {
+        $user = $this->requireLogin();
+        if ($user['role'] !== 'admin') {
+            $this->response->redirect('dashboard.php');
+        }
+        return $user;
+    }
+}

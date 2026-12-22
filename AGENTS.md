@@ -20,24 +20,30 @@
 
 **Порядок работ:** строго по фазам. Не переносить код в новую архитектуру (фаза 3), пока не закрыты падения и критические уязвимости (фазы 0–2). Каждая фаза должна оставлять приложение работоспособным.
 
-## Структура (текущая)
+## Структура (после фазы 3)
 
 ```
-config/config.php      # константы и чтение ENV
-includes/db.php        # подключение PDO (глобальная $pdo)
-includes/auth.php      # сессия, аутентификация, CRUD учеников
-includes/functions.php # классы, файлы, утилиты, CSRF
-includes/view.php      # примитивный шаблонизатор
-templates/             # layout.php, partials/alerts.php + заглушки view
-sql/schema.sql         # схема БД (рассинхронизирована с docker/init.sql)
-docker/init.sql        # инициализация БД в Docker
+index.php              # front controller: конфиг → контейнер → Bootstrap → роутер
+login.php, admin.php, dashboard.php, profile.php, download.php,
+delete.php, logout.php, install.php   # тонкие обёртки URL → index.php (FC_ROUTE)
+config/config.php      # чтение ENV / config.local.php, константы
+config/config.local.php        # секреты хостинга (не коммитится)
+config/container.php   # сборка зависимостей (DI-контейнер)
+src/                   # Bootstrap, Container, View, Http/, Database/, Repository/,
+                       # Service/, Storage/, Validation/, Util/, Controller/
+templates/             # layout.php, страницы и admin/ (реальная разметка)
+assets/                # app.css, app.js (CSP без unsafe-inline)
+bin/                   # migrate.php, create-admin.php, storage-audit.php (CLI)
+sql/001_initial.sql    # единая начальная схема
+sql/migrations/        # версионированные миграции
 docker/apache.conf     # конфиг Apache
+.htaccess              # запреты для виртуального хостинга
 Dockerfile, docker-compose.yml
-*.php                  # корневые entry-скрипты (HTML + логика)
 uploads/               # файлы пользователей (не коммитится)
 ```
 
-Целевая структура описана в `refactoring_plan.md`, раздел 6 (фаза 3).
+Развёртывание на хостинге: корень сайта = `public_html`, секреты — в `config/config.local.php`,
+первый админ — через `install.php` (при заданном `SETUP_TOKEN`) или CLI. Docker — только для разработки.
 
 ## Команды
 
@@ -51,7 +57,7 @@ docker compose logs -f app
 docker compose down
 ```
 
-PHP в хoste может быть не установлен — проверку синтаксиса выполнять внутри контейнера:
+PHP на хосте может быть не установлен — проверку синтаксиса выполнять внутри контейнера:
 `docker compose exec app sh -c "find /var/www/html -name '*.php' -print0 | xargs -0 -n1 php -l"`.
 
 ## Обязательные правила при написании кода
@@ -64,7 +70,7 @@ PHP в хoste может быть не установлен — проверку
 4. **Файлы:** проверять не только расширение, но и MIME-тип по содержимому (`finfo`) и сигнатуры; не разрешать `svg`; санитизировать `original_name`; в `Content-Disposition` добавлять RFC 5987 (`filename*=UTF-8''...`); путь читать только через `realpath()` с проверкой границ `UPLOAD_DIR`.
 5. **SQL:** только prepared statements (`prepare()` + `execute()`), никогда `query()` с плейсхолдерами; никакой конкатенации пользовательского ввода в SQL.
 6. **Вывод:** экранировать все пользовательские данные (`htmlspecialchars` с `ENT_QUOTES | ENT_SUBSTITUTE`); не выводить сообщения PDO/стек вызовов конечному пользователю — писать в логи.
-7. **Секреты:** не хранить пароли по умолчанию и ключи в коде/README; секреты — через переменные окружения и `.env` (в `.gitignore`). Служебные каталоги (`config/`, `includes/`, `sql/`, `docker/`, `src/`, `.env`) не должны быть доступны через Apache.
+7. **Секреты:** не хранить пароли по умолчанию и ключи в коде/README; секреты — через переменные окружения, `.env` (Docker) или `config/config.local.php` (хостинг, в `.gitignore`). Служебные каталоги (`config/`, `src/`, `sql/`, `docker/`, `bin/`, `templates/`) и файлы `.env`/`.git` не должны быть доступны через веб (Apache `<Directory>` в Docker и `.htaccess` на хостинге).
 
 ### Стиль и архитектура
 

@@ -1,26 +1,47 @@
 <?php
 /**
- * Конфигурация приложения
+ * Конфигурация приложения.
+ * Приоритет: config/config.local.php (для виртуального хостинга) → ENV → значения по умолчанию.
+ * Файл config.local.php не коммитится (см. .gitignore).
  */
 
-// Параметры базы данных (поддерживаются переменные окружения для Docker)
-function env(string $key, $default = null) {
+declare(strict_types=1);
+
+$localConfigPath = __DIR__ . '/config.local.php';
+$localConfig = is_file($localConfigPath) ? (require $localConfigPath) : [];
+if (!is_array($localConfig)) {
+    $localConfig = [];
+}
+define('LOCAL_CONFIG', $localConfig);
+
+function env(string $key, $default = null)
+{
+    $local = LOCAL_CONFIG;
+    if (array_key_exists($key, $local) && $local[$key] !== null && $local[$key] !== '') {
+        return $local[$key];
+    }
     $value = $_ENV[$key] ?? $_SERVER[$key] ?? getenv($key);
-    return $value !== false ? $value : $default;
+    return ($value !== false && $value !== '') ? $value : $default;
 }
 
-define('DB_HOST', env('DB_HOST', 'mysql'));
-define('DB_NAME', env('DB_NAME', 'file_collection'));
-define('DB_USER', env('DB_USER', 'fileuser'));
-define('DB_PASS', env('DB_PASS', 'filepass'));
+define('BASE_DIR', dirname(__DIR__));
+
+// Параметры базы данных
+define('DB_HOST', (string) env('DB_HOST', 'mysql'));
+define('DB_NAME', (string) env('DB_NAME', 'file_collection'));
+define('DB_USER', (string) env('DB_USER', 'fileuser'));
+define('DB_PASS', (string) env('DB_PASS', 'filepass'));
 define('DB_CHARSET', 'utf8mb4');
 
 // Параметры сессии
-define('SESSION_LIFETIME', (int) env('SESSION_LIFETIME', 3600)); // 1 час по умолчанию
+define('SESSION_LIFETIME', (int) env('SESSION_LIFETIME', 3600));
 define('SESSION_COOKIE_SECURE', in_array(strtolower((string) env('SESSION_COOKIE_SECURE', '0')), ['1', 'true', 'yes'], true));
 
+// Токен однократной веб-установки первого админа (без дефолтного значения!)
+define('SETUP_TOKEN', (string) env('SETUP_TOKEN', ''));
+
 // Параметры загрузки файлов
-define('UPLOAD_DIR', __DIR__ . '/../uploads/');
+define('UPLOAD_DIR', BASE_DIR . '/uploads/');
 define('MAX_FILE_SIZE', 100 * 1024 * 1024); // 100 МБ
 define('ALLOWED_EXTENSIONS', ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'zip', 'rar', '7z', 'jpg', 'jpeg', 'png', 'gif', 'bmp', 'mp3', 'mp4', 'avi', 'mov', 'wmv']);
 

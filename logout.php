@@ -1,11 +1,7 @@
 <?php
-/**
- * Выход из системы
- */
+/** Тонкая обёртка для совместимости URL: /logout.php */
 
-require_once __DIR__ . '/includes/functions.php';
+declare(strict_types=1);
 
-logoutUser();
-setFlash('message', 'Вы вышли из системы.');
-header('Location: login.php');
-exit;
+$_SERVER['FC_ROUTE'] = 'logout';
+require_once __DIR__ . '/index.php';

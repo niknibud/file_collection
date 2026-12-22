@@ -1,0 +1,19 @@
+<?php
+/**
+ * Пример локального конфига для виртуального хостинга (TimeWeb).
+ * Скопируйте в config/config.local.php, заполните значения и загрузите файл по FTP.
+ * Файл config/config.local.php исключён из Git.
+ */
+
+return [
+    'DB_HOST' => 'localhost',
+    'DB_NAME' => 'your_database',
+    'DB_USER' => 'your_db_user',
+    'DB_PASS' => 'your_strong_db_password',
+
+    // Обязательно задайте случайный токен (например, 32_hex): без него веб-установка админа отключена
+    'SETUP_TOKEN' => '',
+
+    // '1', если сайт работает только по HTTPS
+    'SESSION_COOKIE_SECURE' => '0',
+];

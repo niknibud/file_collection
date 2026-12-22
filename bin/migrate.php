@@ -1,7 +1,7 @@
 <?php
 /**
- * Авто-мигратор схемы БД (запускается при старте контейнера app).
- * Применяет невыполненные файлы sql/migrations/*.sql в порядке имени,
+ * Авто-мигратор схемы БД (запускается при старте контейнера app, при желании вручную на хостинге).
+ * Применяет sql/001_initial.sql и sql/migrations/*.sql по порядку,
  * учитывая применённые версии в таблице schema_migrations.
  */
 
@@ -12,11 +12,18 @@ if (PHP_SAPI !== 'cli') {
     exit('Только CLI.');
 }
 
+use App\Bootstrap;
+use App\Database\Connection;
+
 require_once __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../config/container.php';
+
+Bootstrap::init();
 
 // MySQL может ещё инициализироваться (healthcheck использует локальный сокет),
 // поэтому ждём TCP-доступности до подключения PDO.
 $ready = false;
+$errstr = '';
 for ($i = 0; $i < 30; $i++) {
     $socket = @fsockopen(DB_HOST, 3306, $errno, $errstr, 1);
     if ($socket !== false) {
@@ -27,68 +34,17 @@ for ($i = 0; $i < 30; $i++) {
     sleep(1);
 }
 if (!$ready) {
-    fwrite(STDERR, "MySQL ({DB_HOST}:3306) недоступен: {$errstr}\n");
+    fwrite(STDERR, "MySQL (" . DB_HOST . ":3306) недоступен: {$errstr}\n");
     exit(1);
 }
 
-require_once __DIR__ . '/../includes/db.php';
-
-$migrationsDir = __DIR__ . '/../sql/migrations';
-$files = glob($migrationsDir . '/*.sql');
-if ($files === false) {
-    fwrite(STDERR, "Не удалось прочитать каталог миграций: {$migrationsDir}\n");
+try {
+    /** @var Connection $connection */
+    $connection = $container->get(Connection::class);
+    $connection->getPdo(); // ленивое подключение + применение миграций
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Ошибка миграции: ' . $e->getMessage() . "\n");
     exit(1);
-}
-sort($files, SORT_STRING);
-
-$pdo->exec("
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-        version VARCHAR(100) NOT NULL PRIMARY KEY,
-        checksum CHAR(64) NOT NULL,
-        applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-");
-
-$checkStmt = $pdo->prepare('SELECT checksum FROM schema_migrations WHERE version = :version LIMIT 1');
-$insertStmt = $pdo->prepare('INSERT INTO schema_migrations (version, checksum) VALUES (:version, :checksum)');
-
-foreach ($files as $file) {
-    $version = basename($file, '.sql');
-    $checksum = hash_file('sha256', $file) ?: '';
-    $checkStmt->execute([':version' => $version]);
-    $appliedChecksum = $checkStmt->fetchColumn();
-
-    if ($appliedChecksum !== false) {
-        if (!hash_equals((string) $appliedChecksum, $checksum)) {
-            fwrite(STDERR, "Миграция {$version} уже применена с другой контрольной суммой. Не изменяйте применённые миграции.\n");
-            exit(1);
-        }
-        continue;
-    }
-
-    $sql = file_get_contents($file);
-    if ($sql === false) {
-        fwrite(STDERR, "Не удалось прочитать миграцию {$file}\n");
-        exit(1);
-    }
-
-    // DDL в MySQL вызывает неявный commit, поэтому выполняем запросы по очереди без общей транзакции.
-    $statements = preg_split('/;\s*(?:\r?\n|$)/', $sql) ?: [];
-    foreach ($statements as $statement) {
-        $statement = trim($statement);
-        if ($statement === '') {
-            continue;
-        }
-        try {
-            $pdo->exec($statement);
-        } catch (PDOException $e) {
-            fwrite(STDERR, "Ошибка миграции {$version}: {$e->getMessage()}\n");
-            exit(1);
-        }
-    }
-
-    $insertStmt->execute([':version' => $version, ':checksum' => $checksum]);
-    echo "[migrate] применена {$version}\n";
 }
 
 echo "[migrate] схема актуальна\n";

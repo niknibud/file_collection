@@ -1,0 +1,17 @@
+# Защита служебных каталогов при размещении на виртуальном хостинге (корень = public_html).
+# Entry-скрипты (login.php, admin.php и др.) остаются доступными.
+
+<IfModule mod_autoindex.c>
+    IndexIgnore *
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Запрет прямого доступа к внутренним каталогам/файлам
+    RewriteRule (^|/)\. - [F,L]
+    RewriteRule ^(config|includes|src|sql|docker|bin|templates)(/|$) - [F,L]
+</IfModule>
+
+<FilesMatch "^(\.env|\.env\.example|Dockerfile|docker-compose\.yml|README\.md|AGENTS\.md|analysis\.md|refactoring_plan\.md)$">
+    Require all denied
+</FilesMatch>
