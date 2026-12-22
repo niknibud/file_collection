@@ -31,6 +31,14 @@
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav ms-auto">
                     <?php if ($isAuthenticated): ?>
+                        <?php if (!empty($mustChangePassword)): ?>
+                            <li class="nav-item">
+                                <a class="nav-link active" href="profile.php">Смена пароля</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="logout.php">Выход (<?= htmlspecialchars($user['full_name']) ?>)</a>
+                            </li>
+                        <?php else: ?>
                         <?php if ($user['role'] === 'admin'): ?>
                             <li class="nav-item">
                                 <a class="nav-link <?= ($currentPage ?? '') === 'admin' ? 'active' : '' ?>" href="admin.php">Админ-панель</a>
@@ -45,6 +53,7 @@
                         <li class="nav-item">
                             <a class="nav-link" href="logout.php">Выход (<?= htmlspecialchars($user['full_name']) ?>)</a>
                         </li>
+                        <?php endif; ?>
                     <?php else: ?>
                         <li class="nav-item">
                             <a class="nav-link <?= ($currentPage ?? '') === 'login' ? 'active' : '' ?>" href="login.php">Вход</a>
