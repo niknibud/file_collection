@@ -2,55 +2,56 @@ services:
   app:
     build: .
     container_name: file_collection_app
+    restart: unless-stopped
     ports:
       - "8080:80"
     volumes:
-      # Mount source code для разработки (изменения применяются мгновенно)
+      # Исходники для разработки; uploads монтируется отдельным volume с правами www-data
       - .:/var/www/html
+      - uploads_data:/var/www/html/uploads
     depends_on:
       mysql:
         condition: service_healthy
     environment:
-      - APACHE_DOCUMENT_ROOT=/var/www/html
       - DB_HOST=mysql
-      - DB_USER=fileuser
-      - DB_PASS=filepass
+      - DB_NAME=${DB_NAME:?Задайте DB_NAME в .env}
+      - DB_USER=${DB_USER:?Задайте DB_USER в .env}
+      - DB_PASS=${DB_PASS:?Задайте DB_PASS в .env}
+      - SESSION_COOKIE_SECURE=${SESSION_COOKIE_SECURE:-0}
 
   mysql:
-    image: mysql:8.0
+    image: mysql:8.0.46
     container_name: file_collection_mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: file_collection
-      MYSQL_USER: fileuser
-      MYSQL_PASSWORD: filepass
-    ports:
-      - "3306:3306"
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Задайте DB_ROOT_PASSWORD в .env}
+      MYSQL_DATABASE: ${DB_NAME:?Задайте DB_NAME в .env}
+      MYSQL_USER: ${DB_USER:?Задайте DB_USER в .env}
+      MYSQL_PASSWORD: ${DB_PASS:?Задайте DB_PASS в .env}
     volumes:
       # Persist data между перезапусками
       - mysql_data:/var/lib/mysql
       # Инициализация БД при первом запуске
       - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD}"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   phpmyadmin:
-    image: phpmyadmin:latest
+    image: phpmyadmin:5.2.1
     container_name: file_collection_pma
     restart: unless-stopped
+    profiles: ["dev"]
     ports:
       - "8081:80"
     environment:
       PMA_HOST: mysql
       PMA_PORT: 3306
-      PMA_USER: root
-      PMA_PASSWORD: root
     depends_on:
       - mysql
 
 volumes:
   mysql_data:
+  uploads_data:

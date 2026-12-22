@@ -15,6 +15,7 @@ PHP-приложение для загрузки и хранения файло�
 ### Запуск
 
 ```bash
+cp .env.example .env      # задайте уникальные пароли в .env
 docker compose up --build -d
 ```
 
@@ -23,7 +24,9 @@ docker compose up --build -d
 | Сервис | URL | Порт |
 |--------|-----|------|
 | Приложение | http://localhost:8080 | 8080 |
-| phpMyAdmin | http://localhost:8081 | 8081 |
+| phpMyAdmin (только для разработки) | http://localhost:8081 | 8081, профиль `dev` |
+
+phpMyAdmin запускается только по явному запросу: `docker compose --profile dev up -d`.
 
 ### Вход по умолчанию (только для разработки)
 
@@ -34,12 +37,15 @@ docker compose up --build -d
 ## Управление
 
 ```bash
-docker compose down                    # Остановить
-docker compose down -v                 # Остановить + удалить БД
+docker compose down                    # Остановить (данные сохраняются)
+docker compose down -v                 # Остановить + удалить БД и загруженные файлы
 docker compose up --build -d           # Пересобрать
+docker compose --profile dev up -d     # Поднять также phpMyAdmin
 docker compose logs -f app             # Логи
 docker compose exec app bash           # Shell в контейнере
 ```
+
+> Файлы пользователей хранятся в именованном volume `uploads_data`, а не в каталоге хоста `uploads/`, поэтому контейнеру всегда доступна запись.
 
 ## Структура проекта
 
@@ -51,6 +57,7 @@ file_collection/
 │   ├── apache.conf         # Конфиг Apache
 │   └── init.sql            # Инициализация БД
 ├── includes/
+│   ├── bootstrap.php       # Заголовки безопасности, обработчик исключений
 │   ├── db.php              # PDO подключение
 │   ├── auth.php            # Аутентификация, роли, CRUD учеников
 │   ├── functions.php       # Классы, файлы, утилиты
