@@ -1,0 +1,144 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Repository;
+
+use App\Database\Connection;
+
+final class UserRepository
+{
+    public function __construct(private readonly Connection $connection)
+    {
+    }
+
+    public function findById(int $id): ?array
+    {
+        $stmt = $this->connection->getPdo()->prepare('
+            SELECT u.id, u.username, u.password_hash, u.full_name, u.class_id, u.role,
+                   u.must_change_password, c.name AS class_name
+            FROM users u
+            LEFT JOIN classes c ON u.class_id = c.id
+            WHERE u.id = :id
+            LIMIT 1
+        ');
+        $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
+    public function findByUsername(string $username): ?array
+    {
+        $stmt = $this->connection->getPdo()->prepare('SELECT * FROM users WHERE username = :username LIMIT 1');
+        $stmt->execute([':username' => $username]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
+    public function hasAdmin(): bool
+    {
+        $stmt = $this->connection->getPdo()->query("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1");
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function getAllStudents(): array
+    {
+        $stmt = $this->connection->getPdo()->prepare('
+            SELECT u.id, u.username, u.full_name, u.class_id, c.name AS class_name, u.created_at
+            FROM users u
+            LEFT JOIN classes c ON u.class_id = c.id
+            WHERE u.role = :role
+            ORDER BY u.id DESC
+        ');
+        $stmt->execute([':role' => 'student']);
+        return $stmt->fetchAll();
+    }
+
+    public function insertStudent(string $username, string $passwordHash, string $fullName, ?int $classId): int
+    {
+        $stmt = $this->connection->getPdo()->prepare('
+            INSERT INTO users (username, password_hash, full_name, class_id, role)
+            VALUES (:username, :hash, :full_name, :class_id, :role)
+        ');
+        $stmt->execute([
+            ':username'  => $username,
+            ':hash'      => $passwordHash,
+            ':full_name' => $fullName,
+            ':class_id'  => $classId,
+            ':role'      => 'student',
+        ]);
+        return (int) $this->connection->getPdo()->lastInsertId();
+    }
+
+    public function insertAdmin(string $username, string $passwordHash, string $fullName, bool $mustChangePassword): int
+    {
+        $stmt = $this->connection->getPdo()->prepare('
+            INSERT INTO users (username, password_hash, full_name, role, must_change_password)
+            VALUES (:username, :hash, :full_name, :role, :must_change)
+        ');
+        $stmt->execute([
+            ':username'     => $username,
+            ':hash'         => $passwordHash,
+            ':full_name'    => $fullName,
+            ':role'         => 'admin',
+            ':must_change'  => $mustChangePassword ? 1 : 0,
+        ]);
+        return (int) $this->connection->getPdo()->lastInsertId();
+    }
+
+    public function updatePassword(int $userId, string $passwordHash, bool $clearMustChange = true): void
+    {
+        $sql = 'UPDATE users SET password_hash = :hash';
+        if ($clearMustChange) {
+            $sql .= ', must_change_password = 0';
+        }
+        $sql .= ' WHERE id = :id';
+        $stmt = $this->connection->getPdo()->prepare($sql);
+        $stmt->execute([':hash' => $passwordHash, ':id' => $userId]);
+    }
+
+    public function deleteStudent(int $studentId): bool
+    {
+        $stmt = $this->connection->getPdo()->prepare("DELETE FROM users WHERE id = :id AND role = 'student'");
+        $stmt->execute([':id' => $studentId]);
+        return $stmt->rowCount() > 0;
+    }
+
+    public function getLoginLockError(string $username, string $ip): ?string
+    {
+        $stmt = $this->connection->getPdo()->prepare(
+            'SELECT attempts, locked_until FROM login_attempts WHERE username = :username AND ip = :ip LIMIT 1'
+        );
+        $stmt->execute([':username' => $username, ':ip' => $ip]);
+        $row = $stmt->fetch();
+
+        if ($row && $row['locked_until'] !== null && strtotime($row['locked_until']) > time()) {
+            $minutes = (int) ceil((strtotime($row['locked_until']) - time()) / 60);
+            return "Слишком много неудачных попыток. Повторите через {$minutes} мин.";
+        }
+        return null;
+    }
+
+    public function recordFailedLogin(string $username, string $ip): void
+    {
+        $stmt = $this->connection->getPdo()->prepare('
+            INSERT INTO login_attempts (username, ip, attempts, locked_until)
+            VALUES (:username, :ip, 1, NULL)
+            ON DUPLICATE KEY UPDATE
+                attempts = CASE WHEN locked_until IS NOT NULL AND locked_until > NOW()
+                    THEN attempts ELSE attempts + 1 END,
+                locked_until = CASE WHEN attempts + 1 >= 5
+                    THEN DATE_ADD(NOW(), INTERVAL 15 MINUTE) ELSE NULL END
+        ');
+        $stmt->execute([':username' => $username, ':ip' => $ip]);
+    }
+
+    public function clearFailedLogins(string $username, string $ip): void
+    {
+        $stmt = $this->connection->getPdo()->prepare('DELETE FROM login_attempts WHERE username = :username AND ip = :ip');
+        $stmt->execute([':username' => $username, ':ip' => $ip]);
+    }
+}
