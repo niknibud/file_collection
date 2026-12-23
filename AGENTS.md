@@ -43,8 +43,10 @@ build/                 # артефакты покрытия и мутаций (
 sql/001_initial.sql    # единая начальная схема
 sql/migrations/        # версионированные миграции
 docker/apache.conf     # конфиг Apache
-.htaccess              # запреты для виртуального хостинга
+.htaccess              # запреты для виртуального хостинга (config/, src/, logs/, uploads/ и др.)
+config/.htaccess и др. # дубли в служебных каталогах — страховка при отключённом mod_rewrite
 .user.ini              # лимиты PHP и часовой пояс для хостинга (PHP-FPM)
+.gitattributes         # состав релизной сборки для хостинга (git archive, export-ignore)
 Dockerfile, docker-compose.yml
 uploads/               # файлы пользователей (не коммитится)
 logs/                  # логи приложения (не коммитится, закрыт от веба)
@@ -53,6 +55,7 @@ logs/                  # логи приложения (не коммититс�
 Развёртывание на хостинге: корень сайта = `public_html`, секреты — в `config/config.local.php`,
 первый админ — через `install.php` (при заданном `SETUP_TOKEN`) или CLI. Docker — только для разработки.
 `vendor/`, `tests/` и `composer.*` на хостинг не загружаются (и всё равно закрыты от веба).
+Пошаговая инструкция — в [`DEPLOY.md`](DEPLOY.md); чистую релизную копию даёт `git archive HEAD`.
 
 ## Команды
 
