@@ -58,6 +58,31 @@ services:
     depends_on:
       - mysql
 
+  # Тесты и статический анализ (только для разработки):
+  # docker compose --profile test run --rm tests
+  tests:
+    build: .
+    container_name: file_collection_tests
+    profiles: ["test"]
+    volumes:
+      - .:/var/www/html
+    working_dir: /var/www/html
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      - DB_HOST=mysql
+      # Отдельная БД, чтобы тесты не затрагивали рабочие данные
+      - DB_NAME=file_collection_test
+      - DB_USER=${DB_USER:?Задайте DB_USER в .env}
+      - DB_PASS=${DB_PASS:?Задайте DB_PASS в .env}
+      - DB_ROOT_USER=root
+      - DB_ROOT_PASSWORD=${DB_ROOT_PASSWORD:?Задайте DB_ROOT_PASSWORD в .env}
+      - APP_TIMEZONE=Europe/Moscow
+    command: >
+      sh -c "composer install --no-interaction --prefer-dist &&
+             php vendor/bin/phpunit"
+
 volumes:
   mysql_data:
   uploads_data:

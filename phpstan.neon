@@ -1,0 +1,14 @@
+parameters:
+    level: 6
+    paths:
+        - src
+        - bin
+    bootstrapFiles:
+        - config/config.php
+    # Значения этих констант зависят от окружения (ENV/config.local.php),
+    # поэтому PHPStan не должен делать выводов об их литеральных значениях.
+    dynamicConstantNames:
+        - SETUP_TOKEN
+        - SESSION_COOKIE_SECURE
+    tmpDir: /tmp/phpstan
+    treatPhpDocTypesAsCertain: false
