@@ -1,7 +1,9 @@
 # Защита служебных каталогов при размещении на виртуальном хостинге (корень = public_html).
 # Entry-скрипты (login.php, admin.php и др.) остаются доступными.
 # Загруженные файлы отдаются только через download.php, каталог uploads закрыт.
-# Дополнительно в служебных каталогах лежат свои .htaccess на случай отключённого mod_rewrite.
+#
+# ВАЖНО: правила RewriteRule требуют mod_rewrite. Если он отключён, работают только <FilesMatch>
+# и собственные .htaccess в служебных каталогах (config/, src/, sql/, bin/, templates/, logs/, uploads/).
 
 <IfModule mod_autoindex.c>
     IndexIgnore *
@@ -9,11 +11,13 @@
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    # Запрет прямого доступа к внутренним каталогам/файлам
+    # Запрет прямого доступа к скрытым файлам/каталогам (.git, .env и т.д.)
     RewriteRule (^|/)\. - [F,L]
+    # Запрет прямого доступа к внутренним каталогам (страховка поверх .htaccess в них самих)
     RewriteRule ^(config|includes|src|sql|docker|bin|templates|logs|uploads|vendor|tests)(/|$) - [F,L]
 </IfModule>
 
-<FilesMatch "^(\.env|\.env\.example|\.user\.ini|Dockerfile|docker-compose\.yml|README\.md|AGENTS\.md|analysis\.md|refactoring_plan\.md|.*\.log)$">
+# Файлы разработки, CI и документации: работают и без mod_rewrite
+<FilesMatch "^(\.env|\.env\.example|\.gitattributes|\.gitignore|\.user\.ini|Dockerfile|docker-compose\.yml|composer\.json|composer\.lock|phpunit\.xml|phpunit\.xml\.dist|phpstan\.neon|infection\.json5|README\.md|DEPLOY\.md|AGENTS\.md|analysis\.md|refactoring_plan\.md|.*\.log)$">
     Require all denied
 </FilesMatch>
