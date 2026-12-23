@@ -54,6 +54,11 @@ define('PAGE_SIZE', 20);
 // Каталог загруженных файлов (на хостинге можно вынести за пределы корня сайта)
 define('UPLOAD_DIR', (string) env('UPLOAD_DIR', BASE_DIR . '/uploads/'));
 define('MAX_FILE_SIZE', 100 * 1024 * 1024); // 100 МБ
+
+// Импорт учеников из CSV/XLSX (админ-панель)
+define('IMPORT_MAX_FILE_SIZE', 2 * 1024 * 1024); // 2 МБ
+define('IMPORT_MAX_ROWS', 1000); // строк с данными (без заголовка)
+define('IMPORT_PREVIEW_TTL', 900); // 15 минут на подтверждение предпросмотра
 define('ALLOWED_EXTENSIONS', ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'zip', 'rar', '7z', 'jpg', 'jpeg', 'png', 'gif', 'bmp', 'mp3', 'mp4', 'avi', 'mov', 'wmv']);
 
 // Разрешённые MIME-типы по содержимому файла (finfo), а не по заголовку клиента

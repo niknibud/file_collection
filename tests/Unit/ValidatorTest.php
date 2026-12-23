@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use App\Validation\Validator;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\XlsxBuilder;
 
 final class ValidatorTest extends TestCase
 {
@@ -228,6 +229,119 @@ final class ValidatorTest extends TestCase
         ]);
         self::assertIsArray($result);
         self::assertContains('Файл изображения повреждён.', $result);
+    }
+
+    public function testImportFileRejectsMissingOrErroredUpload(): void
+    {
+        self::assertSame(['Файл не был загружен или превышен лимит запроса.'], Validator::importFile(null));
+        self::assertSame(
+            ['Выберите файл для загрузки.'],
+            Validator::importFile(['error' => UPLOAD_ERR_NO_FILE, 'name' => 'a.csv', 'size' => 1, 'tmp_name' => '/tmp/x'])
+        );
+    }
+
+    public function testImportFileRejectsEmptyAndTooLarge(): void
+    {
+        $expected = 'Файл пустой или слишком большой. Максимум: '
+            . (int) round(IMPORT_MAX_FILE_SIZE / 1024 / 1024) . ' МБ.';
+        $path = $this->tempFile('a.csv', "a\n");
+
+        $file = ['error' => UPLOAD_ERR_OK, 'name' => 'a.csv', 'size' => 0, 'tmp_name' => $path];
+        self::assertSame([$expected], Validator::importFile($file));
+
+        $file['size'] = IMPORT_MAX_FILE_SIZE + 1;
+        self::assertSame([$expected], Validator::importFile($file));
+    }
+
+    public function testImportFileRejectsWrongExtensionAndMissingTmpFile(): void
+    {
+        $path = $this->tempFile('a.txt', "a\n");
+        $result = Validator::importFile([
+            'error' => UPLOAD_ERR_OK,
+            'name' => 'a.txt',
+            'size' => filesize($path),
+            'tmp_name' => $path,
+        ]);
+        self::assertSame(['Допустимы только файлы CSV и XLSX.'], $result);
+
+        $missing = Validator::importFile([
+            'error' => UPLOAD_ERR_OK,
+            'name' => 'a.csv',
+            'size' => 10,
+            'tmp_name' => sys_get_temp_dir() . '/fc_missing_' . bin2hex(random_bytes(4)) . '.csv',
+        ]);
+        self::assertSame(['Файл не был загружен или превышен лимит запроса.'], $missing);
+    }
+
+    public function testImportFileAcceptsCsv(): void
+    {
+        $content = "Логин;ФИО;Пароль\nivan;Иванов Иван;Pass1\n";
+        $path = $this->tempFile('students.csv', $content);
+        $result = Validator::importFile([
+            'error' => UPLOAD_ERR_OK,
+            'name' => 'students.CSV',
+            'size' => filesize($path),
+            'tmp_name' => $path,
+        ]);
+
+        self::assertSame(['students.CSV', 'csv', $path], $result);
+    }
+
+    public function testImportFileRejectsBinaryCsvButAcceptsUtf16Bom(): void
+    {
+        $binary = $this->tempFile('bad.csv', "abc\0def");
+        $result = Validator::importFile([
+            'error' => UPLOAD_ERR_OK,
+            'name' => 'bad.csv',
+            'size' => filesize($binary),
+            'tmp_name' => $binary,
+        ]);
+        self::assertSame(['Содержимое файла не соответствует его расширению.'], $result);
+
+        $utf16 = $this->tempFile('utf16.csv', "\xFF\xFE" . mb_convert_encoding("a;b\n1;2\n", 'UTF-16LE', 'UTF-8'));
+        $ok = Validator::importFile([
+            'error' => UPLOAD_ERR_OK,
+            'name' => 'utf16.csv',
+            'size' => filesize($utf16),
+            'tmp_name' => $utf16,
+        ]);
+        self::assertIsArray($ok);
+        self::assertSame('csv', $ok[1]);
+    }
+
+    public function testImportFileRejectsContentMismatch(): void
+    {
+        $csvWithJpeg = $this->tempFile('fake.csv', self::jpegBytes());
+        $result = Validator::importFile([
+            'error' => UPLOAD_ERR_OK,
+            'name' => 'fake.csv',
+            'size' => filesize($csvWithJpeg),
+            'tmp_name' => $csvWithJpeg,
+        ]);
+        self::assertSame(['Содержимое файла не соответствует его расширению.'], $result);
+
+        $xlsxWithText = $this->tempFile('fake.xlsx', 'plain text');
+        $result = Validator::importFile([
+            'error' => UPLOAD_ERR_OK,
+            'name' => 'fake.xlsx',
+            'size' => filesize($xlsxWithText),
+            'tmp_name' => $xlsxWithText,
+        ]);
+        self::assertSame(['Содержимое файла не соответствует его расширению.'], $result);
+    }
+
+    public function testImportFileAcceptsXlsx(): void
+    {
+        $content = XlsxBuilder::build([['Логин', 'ФИО', 'Пароль'], ['ivan', 'Иванов', 'Pass1']]);
+        $path = $this->tempFile('students.xlsx', $content);
+        $result = Validator::importFile([
+            'error' => UPLOAD_ERR_OK,
+            'name' => 'students.xlsx',
+            'size' => filesize($path),
+            'tmp_name' => $path,
+        ]);
+
+        self::assertSame(['students.xlsx', 'xlsx', $path], $result);
     }
 
     private function tempFile(string $name, string $content): string

@@ -117,6 +117,28 @@ final class UserRepository
         return '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $needle) . '%';
     }
 
+    /**
+     * Существующие логины из переданного списка (регистр не важен).
+     *
+     * @param list<string> $usernames
+     * @return array<string, true> ключи — логины в нижнем регистре
+     */
+    public function existingUsernames(array $usernames): array
+    {
+        $result = [];
+        foreach (array_chunk(array_values(array_unique($usernames)), 500) as $chunk) {
+            $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+            $stmt = $this->connection->getPdo()->prepare(
+                "SELECT username FROM users WHERE username IN ({$placeholders})"
+            );
+            $stmt->execute($chunk);
+            foreach ($stmt->fetchAll(\PDO::FETCH_COLUMN) as $username) {
+                $result[mb_strtolower((string) $username, 'UTF-8')] = true;
+            }
+        }
+        return $result;
+    }
+
     public function insertStudent(string $username, string $passwordHash, string $fullName, ?int $classId): int
     {
         $stmt = $this->connection->getPdo()->prepare('
