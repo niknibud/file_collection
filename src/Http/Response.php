@@ -49,11 +49,25 @@ final class Response
         $safeAscii = str_replace(['"', '\\', ';', "\r", "\n"], '_', $safeAscii);
         $actualSize = filesize($fullPath);
         $total = $actualSize !== false ? $actualSize : (int) ($size ?? 0);
+        $mtime = @filemtime($fullPath);
+        $etag = '"' . md5($total . ':' . ($mtime !== false ? $mtime : 0)) . '"';
+
+        if ($mtime !== false) {
+            header('Last-Modified: ' . gmdate('D, d M Y H:i:s', $mtime) . ' GMT');
+        }
+        header('ETag: ' . $etag);
+
+        // Повторный запрос неизменённого файла — пустой ответ 304
+        $ifNoneMatch = trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''));
+        if ($ifNoneMatch === $etag || $ifNoneMatch === '*') {
+            http_response_code(304);
+            exit;
+        }
 
         header('Content-Type: application/octet-stream');
         header('Content-Disposition: attachment; filename="' . $safeAscii . '"; filename*=UTF-8\'\'' . rawurlencode($originalName));
         header('X-Content-Type-Options: nosniff');
-        header('Cache-Control: private, no-store, max-age=0');
+        header('Cache-Control: private, max-age=0, must-revalidate');
         header('Referrer-Policy: no-referrer');
         header('Accept-Ranges: bytes');
 

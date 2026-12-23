@@ -300,6 +300,46 @@ final class HttpSecurityTest extends AppTestCase
         self::assertSame(0, $this->uploads()->getStats($studentId)['file_count']);
     }
 
+    public function testLoginRedirectsBackToIntendedPage(): void
+    {
+        $this->seedAdmin();
+
+        $client = new HttpClient(self::$baseUrl);
+        // Доступ к защищённой странице без входа запоминает целевой URL
+        $guard = $client->get('/admin.php?tab=classes');
+        self::assertSame(302, $guard->status);
+        self::assertStringContainsString('login.php', (string) $guard->header('location'));
+
+        $token = $client->csrfToken('/login.php');
+        $login = $client->post('/login.php', [
+            'csrf_token' => $token,
+            'username'   => 'teacher',
+            'password'   => 'Password1',
+        ]);
+
+        self::assertSame(302, $login->status);
+        self::assertSame('/admin.php?tab=classes', $login->header('location'));
+    }
+
+    public function testDownloadSupportsConditionalRequest(): void
+    {
+        $studentId = $this->seedStudent('etag_student');
+        $file = $this->seedFile($studentId, 'doc.txt', 'body');
+
+        $client = new HttpClient(self::$baseUrl);
+        $this->login($client, 'etag_student', 'Password1');
+
+        $first = $client->get('/download.php?id=' . $file['id']);
+        self::assertSame(200, $first->status);
+        $etag = $first->header('etag');
+        self::assertNotNull($etag, 'Ответ должен содержать ETag');
+        self::assertSame('body', $first->body);
+
+        $second = $client->get('/download.php?id=' . $file['id'], ['If-None-Match' => $etag]);
+        self::assertSame(304, $second->status);
+        self::assertSame('', $second->body);
+    }
+
     private function login(HttpClient $client, string $username, string $password): void
     {
         $token = $client->csrfToken('/login.php');

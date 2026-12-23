@@ -10,7 +10,10 @@
 
                     <div class="mb-3">
                         <label for="username" class="form-label">Логин</label>
-                        <input type="text" class="form-control" id="username" name="username" required minlength="3">
+                        <input type="text" class="form-control" id="username" name="username"
+                               required minlength="3" maxlength="50" pattern="[A-Za-z0-9_.\-]+"
+                               title="3–50 символов: латинские буквы, цифры, «_», «.» и «-»"
+                               value="<?= $e($old['username'] ?? '') ?>">
                     </div>
                     <div class="mb-3">
                         <label for="password" class="form-label">Пароль</label>
@@ -18,14 +21,15 @@
                     </div>
                     <div class="mb-3">
                         <label for="full_name" class="form-label">ФИО</label>
-                        <input type="text" class="form-control" id="full_name" name="full_name" required>
+                        <input type="text" class="form-control" id="full_name" name="full_name"
+                               required maxlength="100" value="<?= $e($old['full_name'] ?? '') ?>">
                     </div>
                     <div class="mb-3">
                         <label for="class_id" class="form-label">Класс</label>
                         <select class="form-select" id="class_id" name="class_id">
                             <option value="">— Без класса —</option>
                             <?php foreach ($classes as $c): ?>
-                                <option value="<?= (int) $c['id'] ?>"><?= $e($c['name']) ?></option>
+                                <option value="<?= (int) $c['id'] ?>" <?= ($old['class_id'] ?? '') == $c['id'] ? 'selected' : '' ?>><?= $e($c['name']) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>

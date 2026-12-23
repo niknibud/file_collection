@@ -20,9 +20,9 @@ final class HttpClient
         $this->cookieFile = $file !== false ? $file : sys_get_temp_dir() . '/fc_http.cookies';
     }
 
-    public function get(string $path): HttpResponse
+    public function get(string $path, array $headers = []): HttpResponse
     {
-        return $this->send('GET', $path);
+        return $this->send('GET', $path, null, $headers);
     }
 
     /**
@@ -81,10 +81,11 @@ final class HttpClient
 
     /**
      * @param array<string, string>|null $fields
+     * @param array<string, string> $headers
      */
-    private function send(string $method, string $path, ?array $fields = null): HttpResponse
+    private function send(string $method, string $path, ?array $fields = null, array $headers = []): HttpResponse
     {
-        $headers = [];
+        $responseHeaders = [];
         $status = 0;
 
         $handle = curl_init($this->baseUrl . $path);
@@ -98,7 +99,7 @@ final class HttpClient
             CURLOPT_COOKIEJAR      => $this->cookieFile,
             CURLOPT_COOKIEFILE     => $this->cookieFile,
             CURLOPT_TIMEOUT        => 15,
-            CURLOPT_HEADERFUNCTION => static function ($curl, string $line) use (&$headers, &$status): int {
+            CURLOPT_HEADERFUNCTION => static function ($curl, string $line) use (&$responseHeaders, &$status): int {
                 $trimmed = trim($line);
                 if ($trimmed === '') {
                     return strlen($line);
@@ -110,11 +111,19 @@ final class HttpClient
                 $separator = strpos($line, ':');
                 if ($separator !== false) {
                     $name = strtolower(trim(substr($line, 0, $separator)));
-                    $headers[$name][] = trim(substr($line, $separator + 1));
+                    $responseHeaders[$name][] = trim(substr($line, $separator + 1));
                 }
                 return strlen($line);
             },
         ]);
+
+        if ($headers !== []) {
+            $prepared = [];
+            foreach ($headers as $name => $value) {
+                $prepared[] = $name . ': ' . $value;
+            }
+            curl_setopt($handle, CURLOPT_HTTPHEADER, $prepared);
+        }
 
         if ($method === 'POST') {
             curl_setopt($handle, CURLOPT_POST, true);
@@ -129,6 +138,6 @@ final class HttpClient
         }
         curl_close($handle);
 
-        return new HttpResponse($status, $headers, (string) $body);
+        return new HttpResponse($status, $responseHeaders, (string) $body);
     }
 }

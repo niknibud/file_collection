@@ -25,9 +25,14 @@ final class AdminController extends AbstractController
         $flash = $this->flash->take();
         $message = $flash['message'];
         $error = $flash['error'];
+        $errors = [];
+        $old = [];
 
         if ($this->request->isPost()) {
-            $error = $this->handleAction();
+            $errors = $this->handleAction();
+            if ($errors !== []) {
+                $old = $this->oldInput();
+            }
         }
 
         $data = [
@@ -36,7 +41,8 @@ final class AdminController extends AbstractController
             'tab'         => $tab,
             'message'     => $message,
             'error'       => $error,
-            'errors'      => [],
+            'errors'      => $errors,
+            'old'         => $old,
             'formatSize'  => Format::fileSize(...),
             'formatDate'  => Format::dateTime(...),
         ];
@@ -73,9 +79,11 @@ final class AdminController extends AbstractController
     }
 
     /**
-     * Обрабатывает POST-действие. Возвращает текст ошибки; при успехе выполняет редирект и завершает запрос.
+     * Обрабатывает POST-действие. Возвращает список ошибок; при успехе выполняет редирект и завершает запрос.
+     *
+     * @return list<string>
      */
-    private function handleAction(): string
+    private function handleAction(): array
     {
         $this->requireCsrf();
 
@@ -92,7 +100,7 @@ final class AdminController extends AbstractController
                     (string) $this->request->post('teacher_name', '')
                 );
                 if (!$result['success']) {
-                    return implode(' ', $result['errors']);
+                    return $result['errors'];
                 }
                 $this->flash->set('message', 'Класс создан.');
                 $this->response->redirect('admin.php?tab=classes');
@@ -113,7 +121,7 @@ final class AdminController extends AbstractController
                     $this->request->post('class_id')
                 );
                 if (!$result['success']) {
-                    return implode(' ', $result['errors']);
+                    return $result['errors'];
                 }
                 $this->flash->set('message', 'Ученик создан.');
                 $this->response->redirect('admin.php?tab=students');
@@ -124,7 +132,7 @@ final class AdminController extends AbstractController
                     $this->flash->set('message', 'Пароль ученика изменён.');
                     $this->response->redirect('admin.php?tab=students');
                 }
-                return 'Не удалось изменить пароль.';
+                return ['Не удалось изменить пароль.'];
 
             case 'delete_student':
                 if ($studentService->delete($this->request->intParam('id'))) {
@@ -135,7 +143,22 @@ final class AdminController extends AbstractController
                 $this->response->redirect('admin.php?tab=students');
 
             default:
-                return 'Неизвестное действие.';
+                return ['Неизвестное действие.'];
         }
+    }
+
+    /**
+     * Данные формы для повторного заполнения после ошибки валидации.
+     *
+     * @return array<string, string>
+     */
+    private function oldInput(): array
+    {
+        $old = [];
+        foreach (['class_name', 'teacher_name', 'username', 'full_name', 'class_id'] as $field) {
+            $value = $this->request->post($field);
+            $old[$field] = is_scalar($value) ? (string) $value : '';
+        }
+        return $old;
     }
 }
