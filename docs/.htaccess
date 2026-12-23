@@ -1,0 +1,11 @@
+# Документация разработчика: не должна быть доступна через веб.
+# Работает даже при отключённом mod_rewrite или запрете RewriteRule.
+
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>
