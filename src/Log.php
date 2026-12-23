@@ -25,16 +25,25 @@ final class Log
 
     private static ?bool $fileUsable = null;
 
+    /**
+     * @param array<string, mixed> $context
+     */
     public static function error(string $event, array $context = []): void
     {
         self::write(self::ERROR, $event, $context);
     }
 
+    /**
+     * @param array<string, mixed> $context
+     */
     public static function warning(string $event, array $context = []): void
     {
         self::write(self::WARNING, $event, $context);
     }
 
+    /**
+     * @param array<string, mixed> $context
+     */
     public static function info(string $event, array $context = []): void
     {
         self::write(self::INFO, $event, $context);

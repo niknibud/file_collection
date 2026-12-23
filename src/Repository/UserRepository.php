@@ -12,6 +12,9 @@ final class UserRepository
     {
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
     public function findById(int $id): ?array
     {
         $stmt = $this->connection->getPdo()->prepare('
@@ -27,6 +30,9 @@ final class UserRepository
         return $row ?: null;
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
     public function findByUsername(string $username): ?array
     {
         $stmt = $this->connection->getPdo()->prepare('SELECT * FROM users WHERE username = :username LIMIT 1');

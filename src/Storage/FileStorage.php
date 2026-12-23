@@ -31,6 +31,9 @@ final class FileStorage
         return $full;
     }
 
+    /**
+     * @param array<string, mixed> $file элемент $_FILES
+     */
     public function moveUploadedFile(array $file, int $userId, string $extension): string
     {
         $storedName = bin2hex(random_bytes(16)) . '.' . $extension;

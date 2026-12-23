@@ -107,7 +107,7 @@ final class Validator
 
         $finfo = new finfo(FILEINFO_MIME_TYPE);
         $detectedMime = $finfo->file((string) $file['tmp_name']);
-        if (!is_string($detectedMime) || !in_array($detectedMime, ALLOWED_MIME_TYPES[$extension] ?? [], true)) {
+        if (!is_string($detectedMime) || !in_array($detectedMime, ALLOWED_MIME_TYPES[$extension], true)) {
             return ['Содержимое файла не соответствует его расширению.'];
         }
         if (in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'bmp'], true)

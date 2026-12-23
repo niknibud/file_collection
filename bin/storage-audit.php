@@ -7,17 +7,19 @@
 
 declare(strict_types=1);
 
+use App\Bootstrap;
+use App\Container;
+use App\Repository\UploadRepository;
+use App\Storage\FileStorage;
+
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
     exit('Только CLI.');
 }
 
-use App\Bootstrap;
-use App\Repository\UploadRepository;
-use App\Storage\FileStorage;
-
 require_once __DIR__ . '/../config/config.php';
-require_once __DIR__ . '/../config/container.php';
+/** @var Container $container */
+$container = require __DIR__ . '/../config/container.php';
 
 Bootstrap::init();
 
