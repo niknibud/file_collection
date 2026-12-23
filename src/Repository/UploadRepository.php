@@ -139,12 +139,12 @@ final class UploadRepository
         ];
     }
 
-    public function insert(int $userId, string $originalName, string $relativePath, int $size, string $mime): int
+    public function insert(int $userId, string $originalName, string $relativePath, int $size, string $mime, ?string $checksum = null): int
     {
         $storedName = basename($relativePath);
         $stmt = $this->connection->getPdo()->prepare('
-            INSERT INTO uploads (user_id, original_name, stored_name, file_path, file_size, mime_type)
-            VALUES (:user_id, :original_name, :stored_name, :file_path, :file_size, :mime_type)
+            INSERT INTO uploads (user_id, original_name, stored_name, file_path, file_size, mime_type, checksum)
+            VALUES (:user_id, :original_name, :stored_name, :file_path, :file_size, :mime_type, :checksum)
         ');
         $stmt->execute([
             ':user_id'       => $userId,
@@ -153,8 +153,21 @@ final class UploadRepository
             ':file_path'     => $relativePath,
             ':file_size'     => $size,
             ':mime_type'     => $mime,
+            ':checksum'      => $checksum,
         ]);
         return (int) $this->connection->getPdo()->lastInsertId();
+    }
+
+    /**
+     * Проверяет, загружал ли уже этот ученик файл с таким хэшем содержимого.
+     */
+    public function existsByChecksum(int $userId, string $checksum): bool
+    {
+        $stmt = $this->connection->getPdo()->prepare(
+            'SELECT 1 FROM uploads WHERE user_id = :user_id AND checksum = :checksum LIMIT 1'
+        );
+        $stmt->execute([':user_id' => $userId, ':checksum' => $checksum]);
+        return $stmt->fetchColumn() !== false;
     }
 
     public function deleteById(int $id): bool

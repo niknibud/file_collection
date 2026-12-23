@@ -27,12 +27,33 @@ final class DashboardController extends AbstractController
             $this->requireCsrf();
             /** @var FileService $files */
             $files = $this->container->get(FileService::class);
-            $result = $files->upload((int) $user['id'], $this->request->file('file'));
-            if ($result['success']) {
-                $this->flash->set('message', 'Файл загружен!');
+
+            $list = FileService::normalizeFiles($this->request->file('files'));
+            if ($list === []) {
+                $single = $this->request->file('file');
+                if (is_array($single) && (int) ($single['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                    $list = [$single];
+                }
+            }
+            $result = $files->uploadMany((int) $user['id'], $list);
+
+            if ($this->wantsJson()) {
+                $this->response->json([
+                    'success'    => $result['uploaded'] > 0,
+                    'uploaded'   => $result['uploaded'],
+                    'duplicates' => $result['duplicates'],
+                    'errors'     => $result['errors'],
+                ]);
+            }
+
+            if ($result['uploaded'] > 0 && $result['errors'] === []) {
+                $this->flash->set('message', self::uploadSummary($result));
                 $this->response->redirect('dashboard.php');
             }
             $errors = $result['errors'];
+            if ($result['uploaded'] > 0 || $result['duplicates'] > 0) {
+                $message = self::uploadSummary($result);
+            }
         }
 
         /** @var UploadRepository $uploads */
@@ -56,6 +77,33 @@ final class DashboardController extends AbstractController
             'formatSize'  => Format::fileSize(...),
             'formatDate'  => Format::dateTime(...),
             'maxFileSize' => (int) ceil(MAX_FILE_SIZE / 1024 / 1024),
+            'acceptExtensions' => implode(',', array_map(
+                static fn (string $ext): string => '.' . $ext,
+                ALLOWED_EXTENSIONS
+            )),
         ]);
+    }
+
+    private function wantsJson(): bool
+    {
+        if (str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json')) {
+            return true;
+        }
+        return ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest';
+    }
+
+    /**
+     * @param array{uploaded: int, duplicates: int, errors: list<string>} $result
+     */
+    private static function uploadSummary(array $result): string
+    {
+        $parts = [];
+        if ($result['uploaded'] > 0) {
+            $parts[] = 'загружено файлов: ' . $result['uploaded'];
+        }
+        if ($result['duplicates'] > 0) {
+            $parts[] = 'пропущено дубликатов: ' . $result['duplicates'];
+        }
+        return $parts === [] ? 'Файлы не загружены.' : ucfirst(implode(', ', $parts)) . '.';
     }
 }

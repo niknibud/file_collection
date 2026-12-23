@@ -25,20 +25,26 @@
 <!-- Форма загрузки -->
 <div class="card mb-4">
     <div class="card-header">
-        <h5 class="mb-0">Загрузить файл</h5>
+        <h5 class="mb-0">Загрузить файлы</h5>
     </div>
     <div class="card-body">
-        <form method="POST" action="dashboard.php" enctype="multipart/form-data">
+        <form method="POST" action="dashboard.php" enctype="multipart/form-data" data-upload>
             <input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
             <div class="row align-items-end">
                 <div class="col-md-8">
-                    <input type="file" name="file" class="form-control" required>
+                    <input type="file" name="files[]" class="form-control" required multiple
+                           accept="<?= $e($acceptExtensions ?? '') ?>">
                 </div>
                 <div class="col-md-4">
                     <button type="submit" class="btn btn-primary w-100">Загрузить</button>
                 </div>
             </div>
-            <div class="form-text mt-2">Максимум: <?= (int) $maxFileSize ?> МБ</div>
+            <div class="progress mt-3 d-none" id="uploadProgress" role="progressbar" aria-label="Прогресс загрузки">
+                <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: 0%">0%</div>
+            </div>
+            <div class="form-text mt-2">
+                Можно выбрать несколько файлов. Максимум: <?= (int) $maxFileSize ?> МБ на файл.
+            </div>
         </form>
     </div>
 </div>

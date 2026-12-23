@@ -27,23 +27,25 @@ final class HttpClient
 
     /**
      * @param array<string, string> $fields
+     * @param array<string, string> $headers
      */
-    public function post(string $path, array $fields): HttpResponse
+    public function post(string $path, array $fields, array $headers = []): HttpResponse
     {
-        return $this->send('POST', $path, $fields);
+        return $this->send('POST', $path, $fields, $headers);
     }
 
     /**
      * @param array<string, string> $fields
      * @param array<string, string> $files ключ поля => путь к файлу
+     * @param array<string, string> $headers
      */
-    public function postMultipart(string $path, array $fields, array $files): HttpResponse
+    public function postMultipart(string $path, array $fields, array $files, array $headers = []): HttpResponse
     {
         foreach ($files as $field => $file) {
             $fields[$field] = new CURLFile($file);
         }
 
-        return $this->send('POST', $path, $fields);
+        return $this->send('POST', $path, $fields, $headers);
     }
 
     public function sessionId(): ?string

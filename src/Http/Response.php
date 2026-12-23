@@ -31,9 +31,23 @@ final class Response
         echo $view->render($template, $data);
     }
 
-    public function errorPage(int $status, string $title, string $message): never
+    /**
+     * JSON-ответ (для XHR-загрузки с прогрессом).
+     *
+     * @param array<string, mixed> $data
+     */
+    public function json(array $data, int $status = 200): never
     {
         if (!headers_sent()) {
+            http_response_code($status);
+            header('Content-Type: application/json; charset=utf-8');
+        }
+        echo (string) json_encode($data, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    public function errorPage(int $status, string $title, string $message): never
+    {        if (!headers_sent()) {
             http_response_code($status);
             header('Content-Type: text/html; charset=utf-8');
         }
