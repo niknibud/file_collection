@@ -23,18 +23,15 @@ final class DashboardController extends AbstractController
         $errors = [];
 
         if ($this->request->isPost()) {
-            if (!$this->csrf->verify($this->request->post('csrf_token'))) {
-                $error = 'Ошибка безопасности.';
-            } else {
-                /** @var FileService $files */
-                $files = $this->container->get(FileService::class);
-                $result = $files->upload((int) $user['id'], $this->request->file('file'));
-                if ($result['success']) {
-                    $this->flash->set('message', 'Файл загружен!');
-                    $this->response->redirect('dashboard.php');
-                }
-                $errors = $result['errors'];
+            $this->requireCsrf();
+            /** @var FileService $files */
+            $files = $this->container->get(FileService::class);
+            $result = $files->upload((int) $user['id'], $this->request->file('file'));
+            if ($result['success']) {
+                $this->flash->set('message', 'Файл загружен!');
+                $this->response->redirect('dashboard.php');
             }
+            $errors = $result['errors'];
         }
 
         /** @var UploadRepository $uploads */
