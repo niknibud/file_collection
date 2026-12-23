@@ -1,3 +1,5 @@
+<?php require __DIR__ . '/students_import.php'; ?>
+
 <div class="row">
     <!-- Форма создания -->
     <div class="col-md-4">

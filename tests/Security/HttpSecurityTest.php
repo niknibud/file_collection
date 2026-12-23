@@ -7,6 +7,7 @@ namespace Tests\Security;
 use App\Repository\ClassRepository;
 use App\Repository\UploadRepository;
 use App\Repository\UserRepository;
+use App\Service\ClassService;
 use App\Service\StudentService;
 use Tests\AppTestCase;
 use Tests\Support\HttpClient;
@@ -402,6 +403,102 @@ final class HttpSecurityTest extends AppTestCase
         self::assertTrue($data['success']);
         self::assertSame(1, $data['uploaded']);
         self::assertSame(1, $this->uploads()->getStats($studentId)['file_count']);
+    }
+
+    public function testAdminImportsStudentsFromCsvWithPreviewOverHttp(): void
+    {
+        $this->seedAdmin();
+        $classId = $this->seedClass('7А');
+
+        $client = new HttpClient(self::$baseUrl);
+        $this->login($client, 'teacher', 'Password1');
+
+        $path = sys_get_temp_dir() . '/fc_import_' . bin2hex(random_bytes(4)) . '.csv';
+        file_put_contents($path, "Логин;ФИО;Пароль\nivan;Иванов Иван;SecretPass1\nab;;bad\n");
+        $preview = $client->postMultipart('/admin.php?tab=students', [
+            'csrf_token'      => $client->csrfToken('/admin.php?tab=students'),
+            'action'          => 'import_preview',
+            'import_class_id' => (string) $classId,
+        ], ['import_file' => $path]);
+        unlink($path);
+
+        self::assertSame(302, $preview->status);
+        self::assertStringContainsString('admin.php?tab=students', (string) $preview->header('location'));
+
+        $page = $client->get('/admin.php?tab=students');
+        self::assertSame(200, $page->status);
+        self::assertStringContainsString('Предпросмотр импорта', $page->body);
+        self::assertStringContainsString('ivan', $page->body);
+        self::assertStringContainsString('Иванов Иван', $page->body);
+        self::assertStringContainsString('Готов', $page->body);
+        self::assertStringContainsString('Пропуск', $page->body);
+        self::assertStringNotContainsString('SecretPass1', $page->body);
+        self::assertSame(1, preg_match('/name="import_token" value="([0-9a-f]+)"/', $page->body, $matches));
+        $importToken = $matches[1];
+
+        $confirm = $client->post('/admin.php?tab=students', [
+            'csrf_token'   => $client->csrfToken('/admin.php?tab=students'),
+            'action'       => 'import_confirm',
+            'import_token' => $importToken,
+        ]);
+        self::assertSame(302, $confirm->status);
+
+        $reportPage = $client->get('/admin.php?tab=students');
+        self::assertStringContainsString('Результат импорта', $reportPage->body);
+        self::assertStringContainsString('Импорт завершён: добавлено 1, пропущено 1.', $reportPage->body);
+        self::assertStringContainsString('Пароль: минимум 6 символов.', $reportPage->body);
+        self::assertStringNotContainsString('SecretPass1', $reportPage->body);
+
+        // Отчёт одноразовый и не показывается повторно
+        $after = $client->get('/admin.php?tab=students');
+        self::assertStringNotContainsString('Результат импорта', $after->body);
+
+        $student = $this->users()->findByUsername('ivan');
+        self::assertNotNull($student);
+        self::assertSame('student', $student['role']);
+        self::assertSame($classId, (int) $student['class_id']);
+        self::assertTrue(password_verify('SecretPass1', (string) $student['password_hash']));
+        self::assertNull($this->users()->findByUsername('ab'));
+    }
+
+    public function testImportRequiresCsrfAndValidPreviewToken(): void
+    {
+        $this->seedAdmin();
+        $classId = $this->seedClass('7А');
+
+        $client = new HttpClient(self::$baseUrl);
+        $this->login($client, 'teacher', 'Password1');
+
+        $path = sys_get_temp_dir() . '/fc_import_' . bin2hex(random_bytes(4)) . '.csv';
+        file_put_contents($path, "Логин;ФИО;Пароль\nivan;Иванов;SecretPass1\n");
+        $noCsrf = $client->postMultipart('/admin.php?tab=students', [
+            'action'          => 'import_preview',
+            'import_class_id' => (string) $classId,
+        ], ['import_file' => $path]);
+        unlink($path);
+
+        self::assertSame(403, $noCsrf->status);
+        self::assertSame([], $this->users()->getAllStudents());
+
+        $confirm = $client->post('/admin.php?tab=students', [
+            'csrf_token'   => $client->csrfToken('/admin.php?tab=students'),
+            'action'       => 'import_confirm',
+            'import_token' => str_repeat('0', 64),
+        ]);
+        self::assertSame(200, $confirm->status);
+        self::assertStringContainsString('Предпросмотр импорта устарел', $confirm->body);
+        self::assertSame([], $this->users()->getAllStudents());
+    }
+
+    private function seedClass(string $name): int
+    {
+        self::assertTrue($this->container()->get(ClassService::class)->create($name, null)['success']);
+        foreach ($this->classes()->getAll() as $class) {
+            if ($class['name'] === $name) {
+                return (int) $class['id'];
+            }
+        }
+        self::fail('Класс не создан: ' . $name);
     }
 
     private static function tempFile(string $content): string

@@ -2,11 +2,15 @@
 
 PHP-приложение для загрузки и хранения файлов учениками с управлением через админ-панель учителя.
 
+> Подробное руководство разработчика (архитектура, БД, безопасность, импорт, тесты, рецепты
+> типовых задач и диагностика) — в [`docs/README.md`](docs/README.md).
+
 ## Возможности
 
 - **Два типа пользователей**: учитель (админ) и ученик
 - **Классы**: ученики привязаны к классам (7А, 9Б и т.д.)
 - **Учитель** создаёт учеников, видит файлы всех учеников; списки учеников и файлов — с поиском и постраничной выдачей
+- **Импорт учеников**: загрузка CSV/XLSX с колонками «Логин», «ФИО», «Пароль», предпросмотр распознанных строк и подтверждение импорта; валидные строки добавляются в класс одной транзакцией, отклонённые показываются в отчёте с причиной
 - **Ученик** загружает файлы (в том числе несколько сразу, с прогресс-баром) и видит только свои; повторная загрузка того же файла (по SHA-256) отклоняется
 - **Слоистая архитектура**: front controller `index.php`, контейнер зависимостей, репозитории, сервисы и шаблоны `templates/`
 - **Логирование**: единый лог `logs/app.log` (ошибки БД, входы, загрузки/удаления, отказы в правах) с ротацией и откатом в `error_log()`
@@ -116,14 +120,15 @@ file_collection/
 │   ├── Http/               # Request, Response, Csrf, Flash
 │   ├── Database/           # Connection (ленивое PDO, time_zone), Migrator
 │   ├── Repository/         # UserRepository, ClassRepository, UploadRepository
-│   ├── Service/            # AuthService, StudentService, ClassService, FileService
+│   ├── Service/            # AuthService, StudentService, ClassService, FileService, StudentImportService
+│   ├── Import/             # чтение и разбор CSV/XLSX для импорта учеников (ImportSession, CsvReader, XlsxReader)
 │   ├── Storage/            # FileStorage (пути внутри uploads/)
 │   ├── Validation/         # Validator (логин, пароль, ФИО, загрузка файлов)
 │   ├── Util/               # Format (размер, дата), Paginator, Url (безопасный редирект)
 │   └── Controller/         # Home, Auth, Dashboard, Admin, File, Install
 ├── templates/
 │   ├── layout.php, home.php, login.php, dashboard.php, profile.php, install.php, admin.php
-│   ├── admin/              # students.php, classes.php, files.php
+│   ├── admin/              # students.php, students_import.php, classes.php, files.php
 │   └── partials/alerts.php # Уведомления
 ├── assets/                 # app.css, app.js (подтверждения без inline-скриптов, CSP)
 ├── bin/
@@ -147,6 +152,7 @@ file_collection/
 ├── logs/                   # Логи приложения (app.log; закрыт от веба)
 ├── Dockerfile, docker-compose.yml
 ├── DEPLOY.md               # Развёртывание на виртуальном хостинге (FTP/SSH, без Docker)
+├── docs/                   # Подробное руководство разработчика (docs/README.md)
 ├── AGENTS.md, analysis.md, refactoring_plan.md
 └── README.md
 ```
@@ -160,7 +166,7 @@ file_collection/
 
 ## Требования хостинга
 
-- PHP **8.2+** с расширениями `pdo_mysql`, `mbstring`, `fileinfo`.
+- PHP **8.2+** с расширениями `pdo_mysql`, `mbstring`, `fileinfo`; для импорта XLSX также нужны `dom` и `zlib` (обычно включены в сборки PHP).
 - MySQL **8.0+** (или совместимый) и права на создание таблиц.
 - Каталоги `uploads/` и `logs/` должны быть доступны PHP на запись.
 - Опционально: OPcache (обычно включён в панели хостинга).

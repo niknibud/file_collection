@@ -6,12 +6,12 @@
 
 - Docker нужен **только для разработки** и на хостинг не переносится.
 - `vendor/` (Composer, PHPUnit, PHPStan) не загружается: у приложения собственный автозагрузчик (`src/Bootstrap.php`).
-- Требуется PHP **8.2+** (`pdo_mysql`, `mbstring`, `fileinfo`), MySQL **8.0+**, права на запись в `uploads/` и `logs/`, HTTPS.
+- Требуется PHP **8.2+** (`pdo_mysql`, `mbstring`, `fileinfo`; для импорта XLSX также `dom`, `zlib`), MySQL **8.0+**, права на запись в `uploads/` и `logs/`, HTTPS.
 - Ни один файл с секретами в Git не хранится: коммитятся только `config/config.local.php.example` и `.env.example` с заглушками.
 
 ## Краткий чек-лист
 
-- [ ] PHP 8.2+ в режиме FPM, расширения `pdo_mysql`, `mbstring`, `fileinfo` включены
+- [ ] PHP 8.2+ в режиме FPM, расширения `pdo_mysql`, `mbstring`, `fileinfo` (и `dom`, `zlib` для импорта XLSX) включены
 - [ ] DocumentRoot домена = `public_html`, HTTPS включён
 - [ ] Создана пустая БД MySQL 8 и пользователь к ней
 - [ ] Рабочие файлы залиты в `public_html` (без `tests/`, `vendor/`, `composer.*`, `build/`, `.env`)
@@ -38,7 +38,7 @@
 ## 2. Настройки в панели хостинга
 
 1. **PHP → 8.2+**, режим **PHP-FPM** (только FPM/CGI читают `.user.ini`).
-2. Включить расширения `pdo_mysql`, `mbstring`, `fileinfo` (`session`, `hash`, `json` есть всегда).
+2. Включить расширения `pdo_mysql`, `mbstring`, `fileinfo`; для импорта XLSX также `dom` и `zlib` (`session`, `hash`, `json` есть всегда).
 3. **DocumentRoot** домена = `public_html`. Проект размещается **прямо в `public_html`** (не в подпапке): все ссылки, формы и `.htaccess` рассчитаны на это.
 4. Включить **HTTPS** (в TimeWeb — бесплатный сертификат Let's Encrypt). После этого `SESSION_COOKIE_SECURE=1`.
 5. Создать **БД MySQL 8** и пользователя; выписать `DB_HOST` (обычно `localhost`), `DB_NAME`

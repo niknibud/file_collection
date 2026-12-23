@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Import\ImportSession;
 use App\Repository\ClassRepository;
 use App\Repository\UploadRepository;
 use App\Repository\UserRepository;
 use App\Service\ClassService;
+use App\Service\StudentImportService;
 use App\Service\StudentService;
 use App\Util\Format;
 use App\Util\Paginator;
@@ -16,7 +18,8 @@ final class AdminController extends AbstractController
 {
     public function handle(): void
     {
-        $this->requireAdmin();
+        $admin = $this->requireAdmin();
+        $adminId = (int) $admin['id'];
 
         $tab = (string) $this->request->get('tab', 'students');
         if (!in_array($tab, ['students', 'classes', 'files'], true)) {
@@ -30,7 +33,7 @@ final class AdminController extends AbstractController
         $old = [];
 
         if ($this->request->isPost()) {
-            $errors = $this->handleAction();
+            $errors = $this->handleAction($adminId);
             if ($errors !== []) {
                 $old = $this->oldInput();
             }
@@ -55,12 +58,18 @@ final class AdminController extends AbstractController
             $classes = $this->container->get(ClassRepository::class);
             /** @var UserRepository $users */
             $users = $this->container->get(UserRepository::class);
+            /** @var ImportSession $importSession */
+            $importSession = $this->container->get(ImportSession::class);
             $pagination = new Paginator($users->countStudents($search), PAGE_SIZE, $this->request->intParam('page', 'get'));
             $data['classes'] = $classes->getAll();
             $data['students'] = $users->getStudentsPage($search, $pagination->perPage, $pagination->offset);
             $data['search'] = $search;
             $data['pagination'] = $pagination;
             $data['paginationBase'] = 'admin.php?tab=students&q=' . rawurlencode($search) . '&';
+            $data['importPreview'] = $importSession->getPreview($adminId);
+            $data['importReport'] = $importSession->takeReport($adminId);
+            $data['importMaxRows'] = IMPORT_MAX_ROWS;
+            $data['importMaxMb'] = (int) round(IMPORT_MAX_FILE_SIZE / 1024 / 1024);
         } elseif ($tab === 'classes') {
             /** @var ClassRepository $classes */
             $classes = $this->container->get(ClassRepository::class);
@@ -95,7 +104,7 @@ final class AdminController extends AbstractController
      *
      * @return list<string>
      */
-    private function handleAction(): array
+    private function handleAction(int $adminId): array
     {
         $this->requireCsrf();
 
@@ -104,6 +113,10 @@ final class AdminController extends AbstractController
         $classService = $this->container->get(ClassService::class);
         /** @var StudentService $studentService */
         $studentService = $this->container->get(StudentService::class);
+        /** @var StudentImportService $importService */
+        $importService = $this->container->get(StudentImportService::class);
+        /** @var ImportSession $importSession */
+        $importSession = $this->container->get(ImportSession::class);
 
         switch ($action) {
             case 'create_class':
@@ -154,6 +167,43 @@ final class AdminController extends AbstractController
                 }
                 $this->response->redirect('admin.php?tab=students');
 
+            case 'import_preview':
+                $importSession->clearPreview();
+                $result = $importService->preview(
+                    $this->request->file('import_file'),
+                    $this->request->intParam('import_class_id')
+                );
+                if (!$result['success'] || $result['preview'] === null) {
+                    return $result['errors'];
+                }
+                $importSession->savePreview($adminId, $result['preview']);
+                $this->response->redirect('admin.php?tab=students');
+
+            case 'import_confirm':
+                $token = (string) $this->request->post('import_token', '');
+                $preview = $importSession->getPreview($adminId);
+                $previewToken = $preview['token'] ?? null;
+                if ($preview === null || !is_string($previewToken) || !hash_equals($previewToken, $token)) {
+                    return ['Предпросмотр импорта устарел. Загрузите файл заново.'];
+                }
+                $result = $importService->import($preview);
+                if (!$result['success'] || $result['report'] === null) {
+                    $importSession->clearPreview();
+                    return $result['errors'] !== [] ? $result['errors'] : ['Не удалось выполнить импорт.'];
+                }
+                $importSession->clearPreview();
+                $importSession->saveReport($adminId, $result['report']);
+                $this->flash->set('message', sprintf(
+                    'Импорт завершён: добавлено %d, пропущено %d.',
+                    count($result['report']['imported']),
+                    count($result['report']['skipped'])
+                ));
+                $this->response->redirect('admin.php?tab=students');
+
+            case 'import_cancel':
+                $importSession->clearPreview();
+                $this->response->redirect('admin.php?tab=students');
+
             default:
                 return ['Неизвестное действие.'];
         }
@@ -167,7 +217,7 @@ final class AdminController extends AbstractController
     private function oldInput(): array
     {
         $old = [];
-        foreach (['class_name', 'teacher_name', 'username', 'full_name', 'class_id'] as $field) {
+        foreach (['class_name', 'teacher_name', 'username', 'full_name', 'class_id', 'import_class_id'] as $field) {
             $value = $this->request->post($field);
             $old[$field] = is_scalar($value) ? (string) $value : '';
         }

@@ -14,7 +14,7 @@
     # Запрет прямого доступа к скрытым файлам/каталогам (.git, .env и т.д.)
     RewriteRule (^|/)\. - [F,L]
     # Запрет прямого доступа к внутренним каталогам (страховка поверх .htaccess в них самих)
-    RewriteRule ^(config|includes|src|sql|docker|bin|templates|logs|uploads|vendor|tests)(/|$) - [F,L]
+    RewriteRule ^(config|includes|src|sql|docker|bin|templates|logs|uploads|vendor|tests|docs)(/|$) - [F,L]
 </IfModule>
 
 # Файлы разработки, CI и документации: работают и без mod_rewrite
