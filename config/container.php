@@ -16,12 +16,15 @@ use App\Http\Csrf;
 use App\Http\Flash;
 use App\Http\Request;
 use App\Http\Response;
+use App\Import\ImportSession;
+use App\Import\StudentImportParser;
 use App\Repository\ClassRepository;
 use App\Repository\UploadRepository;
 use App\Repository\UserRepository;
 use App\Service\AuthService;
 use App\Service\ClassService;
 use App\Service\FileService;
+use App\Service\StudentImportService;
 use App\Service\StudentService;
 use App\Storage\FileStorage;
 use App\View;
@@ -60,6 +63,15 @@ $container->set(FileService::class, static fn (Container $c): FileService =>
         $c->get(Connection::class),
         $c->get(UploadRepository::class),
         $c->get(FileStorage::class),
+    ));
+$container->set(ImportSession::class, static fn (): ImportSession => new ImportSession());
+$container->set(StudentImportParser::class, static fn (): StudentImportParser => new StudentImportParser());
+$container->set(StudentImportService::class, static fn (Container $c): StudentImportService =>
+    new StudentImportService(
+        $c->get(Connection::class),
+        $c->get(UserRepository::class),
+        $c->get(ClassRepository::class),
+        $c->get(StudentImportParser::class),
     ));
 
 return $container;
