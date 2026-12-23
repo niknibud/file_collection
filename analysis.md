@@ -27,7 +27,8 @@
 - **Фаза P3** (ветка `fix/p3-architecture`, слита в `main`): закрыты `A-01` (реальный шаблонизатор `src/View.php` + разметка в `templates/`), `A-02` (SQL только в `Repository/`), `A-04` (`global $pdo` удалён, ленивое PDO, DI-контейнер, front controller), остаток `S-10` (CSP без `unsafe-inline`, подтверждения через `assets/app.js`), `P-01` (`ClassRepository::getAllWithStudentCount()`), `P-05` (данные для активной вкладки админки), `A-07` в части типизации (`Format`, строгие типы, `mb_*`), `D-06` в части роутинга.
 - **Фаза P4** (ветка `fix/p4-observability`): закрыты `4.1`–`4.3` досрочно в P3; в этой фазе — `4.4` (единый логгер `src/Log.php` в `logs/app.log` с ротацией и откатом в `error_log`), `4.5` (OPcache, `date.timezone=Europe/Moscow`, `session.gc_maxlifetime`, `.user.ini` для хостинга), `4.6` (корректная обработка ошибок чтения при скачивании + поддержка `Range`: 206/416, `Accept-Ranges`), защита каталога `logs/` в `.htaccess` и `docker/apache.conf`.
 - **Фаза P5** (ветка `test/p5-quality`): закрыт `A-06` — `composer.json` (dev-only), PHPUnit 10 (unit, integration с отдельной тестовой БД, security с реальными HTTP-запросами), PHPStan уровень 6 без ошибок, `php -l` и CI (`.github/workflows/ci.yml`); централизованная проверка CSRF для всех POST (403), `vendor/`/`tests/` закрыты от веба. Порог покрытия 80 % и мутационное тестирование вынесены в P6.
-- **Остаются открытыми:** остаток `S-12` (валидация полей в форме класса/ученика — частично закрыта `Validator`), UX-замечания.
+- **Фаза P6** (ветка `feat/p6-improvements`): закрыты остаток `S-12` (клиентские ограничения `maxlength`/`pattern` + сохранение введённых значений при ошибке и список ошибок вместо склеенной строки) и UX-замечания (возврат на исходную страницу после входа, коды `ETag`/`Last-Modified`/`304` при скачивании); добавлены пагинация и поиск в списках учеников и файлов, мультизагрузка с прогрессом и дедупликация по SHA-256, покрытие ≥80 % и мутационное тестирование (Infection).
+- **Остаются открытыми:** не входят в объём P6 и вынесены за его границы: аудит журнала `activity_log`, квоты на дисковое пространство, локальные ассеты вместо CDN, ролевая модель расширений.
 
 ### Сводная таблица
 
@@ -173,6 +174,8 @@ header('Content-Disposition: attachment; filename="' . basename($file['original_
 
 ### S-12. Неполная валидация при создании пользователя/класса
 `createStudent()` (`includes/auth.php:107-145`): проверка уникальности — `SELECT COUNT(*)` затем `INSERT` (race condition при параллельных запросах; `createClass()` уже корректно ловит `23000`, а `createStudent()` — нет), нет проверки существования `class_id` (ошибка FK → 500), нет валидации формата логина и длины ФИО (`VARCHAR(100)`), `strlen()` считает **байты**, а не символы UTF-8 (хотя `mbstring` установлен). Аналогично `createClass()` не валидирует длину `teacher_name` и не делает `trim()`.
+
+**Закрыто:** серверная валидация и уникальность — `App\Validation\Validator` + `StudentService`/`ClassService` (фаза P3, ловится `23000`); в P6 добавлены клиентские ограничения (`maxlength`/`pattern` в `templates/admin/students.php`, `templates/admin/classes.php`, `templates/login.php`) и сохранение введённых значений (`$old`) при ошибке вместо потери формы.
 
 ---
 
