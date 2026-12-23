@@ -47,6 +47,9 @@ define('APP_TIMEZONE', (string) env('APP_TIMEZONE', 'Europe/Moscow'));
 // Логи приложения (каталог исключён из Git и закрыт от веб-доступа)
 define('LOG_DIR', (string) env('LOG_DIR', BASE_DIR . '/logs'));
 
+// Постраничная выдача списков учеников и файлов
+define('PAGE_SIZE', 20);
+
 // Параметры загрузки файлов
 // Каталог загруженных файлов (на хостинге можно вынести за пределы корня сайта)
 define('UPLOAD_DIR', (string) env('UPLOAD_DIR', BASE_DIR . '/uploads/'));

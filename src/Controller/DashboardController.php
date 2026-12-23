@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Repository\UploadRepository;
 use App\Service\FileService;
 use App\Util\Format;
+use App\Util\Paginator;
 
 final class DashboardController extends AbstractController
 {
@@ -36,7 +37,9 @@ final class DashboardController extends AbstractController
 
         /** @var UploadRepository $uploads */
         $uploads = $this->container->get(UploadRepository::class);
-        $fileRows = $uploads->getForUser((int) $user['id'], 'student');
+        $search = trim((string) $this->request->get('q', ''));
+        $pagination = new Paginator($uploads->countForUser((int) $user['id'], 'student', null, $search), PAGE_SIZE, $this->request->intParam('page', 'get'));
+        $fileRows = $uploads->getForUser((int) $user['id'], 'student', null, $search, $pagination->perPage, $pagination->offset);
         $stats = $uploads->getStats((int) $user['id']);
 
         $this->render('dashboard', [
@@ -47,6 +50,9 @@ final class DashboardController extends AbstractController
             'errors'      => $errors,
             'files'       => $fileRows,
             'stats'       => $stats,
+            'search'      => $search,
+            'pagination'  => $pagination,
+            'paginationBase' => 'dashboard.php?q=' . rawurlencode($search) . '&',
             'formatSize'  => Format::fileSize(...),
             'formatDate'  => Format::dateTime(...),
             'maxFileSize' => (int) ceil(MAX_FILE_SIZE / 1024 / 1024),

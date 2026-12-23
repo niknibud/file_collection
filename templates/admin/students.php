@@ -42,12 +42,20 @@
     <!-- Список учеников -->
     <div class="col-md-8">
         <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0">Ученики (<?= count($students) ?>)</h5>
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h5 class="mb-0">Ученики (<?= (int) ($pagination->total ?? count($students)) ?>)</h5>
+                <form method="GET" action="admin.php" class="d-flex" role="search">
+                    <input type="hidden" name="tab" value="students">
+                    <input type="search" name="q" value="<?= $e($search ?? '') ?>"
+                           class="form-control form-control-sm me-2" placeholder="Логин, ФИО или класс">
+                    <button class="btn btn-sm btn-outline-secondary" type="submit">Найти</button>
+                </form>
             </div>
             <div class="card-body p-0">
                 <?php if ($students === []): ?>
-                    <div class="text-center py-4 text-muted">Учеников пока нет.</div>
+                    <div class="text-center py-4 text-muted">
+                        <?= ($search ?? '') !== '' ? 'Ничего не найдено.' : 'Учеников пока нет.' ?>
+                    </div>
                 <?php else: ?>
                     <div class="table-responsive">
                         <table class="table table-hover mb-0">
@@ -79,9 +87,10 @@
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>
-                        </table>
+                    </table>
                     </div>
                 <?php endif; ?>
+                <?= $this->partial('pagination', ['pagination' => $pagination ?? null, 'paginationBase' => $paginationBase ?? '']) ?>
             </div>
         </div>
     </div>

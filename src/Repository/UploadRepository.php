@@ -42,35 +42,84 @@ final class UploadRepository
     }
 
     /**
+     * Список файлов пользователя (или всех для админа) с поиском и постраничной выдачей.
+     *
      * @return list<array<string, mixed>>
      */
-    public function getForUser(int $userId, string $userRole, ?int $filterStudentId = null): array
-    {
-        if ($userRole === 'admin') {
-            $sql = '
-                SELECT up.*, u.full_name AS owner_name, u.username AS owner_username
-                FROM uploads up
-                JOIN users u ON u.id = up.user_id
-            ';
-            $params = [];
-            if ($filterStudentId !== null && $filterStudentId > 0) {
-                $sql .= ' WHERE up.user_id = :filter_id';
-                $params[':filter_id'] = $filterStudentId;
-            }
-            $sql .= ' ORDER BY up.created_at DESC, up.id DESC';
-        } else {
-            $sql = '
-                SELECT up.*, u.full_name AS owner_name, u.username AS owner_username
-                FROM uploads up
-                JOIN users u ON u.id = up.user_id
-                WHERE up.user_id = :user_id
-                ORDER BY up.created_at DESC, up.id DESC
-            ';
-            $params = [':user_id' => $userId];
+    public function getForUser(
+        int $userId,
+        string $userRole,
+        ?int $filterStudentId = null,
+        string $search = '',
+        int $limit = 0,
+        int $offset = 0
+    ): array {
+        [$where, $params] = $this->buildFilter($userId, $userRole, $filterStudentId, $search);
+
+        $sql = '
+            SELECT up.*, u.full_name AS owner_name, u.username AS owner_username
+            FROM uploads up
+            JOIN users u ON u.id = up.user_id
+        ' . $where . ' ORDER BY up.created_at DESC, up.id DESC';
+
+        if ($limit > 0) {
+            $sql .= ' LIMIT :limit OFFSET :offset';
         }
+
         $stmt = $this->connection->getPdo()->prepare($sql);
-        $stmt->execute($params);
+        foreach ($params as $key => $value) {
+            $stmt->bindValue($key, $value, PDO::PARAM_STR);
+        }
+        if ($limit > 0) {
+            $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+            $stmt->bindValue(':offset', max(0, $offset), PDO::PARAM_INT);
+        }
+        $stmt->execute();
         return $stmt->fetchAll();
+    }
+
+    public function countForUser(int $userId, string $userRole, ?int $filterStudentId = null, string $search = ''): int
+    {
+        [$where, $params] = $this->buildFilter($userId, $userRole, $filterStudentId, $search);
+
+        $stmt = $this->connection->getPdo()->prepare(
+            'SELECT COUNT(*) FROM uploads up JOIN users u ON u.id = up.user_id' . $where
+        );
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * @return array{0: string, 1: array<string, string>}
+     */
+    private function buildFilter(int $userId, string $userRole, ?int $filterStudentId, string $search): array
+    {
+        $conditions = [];
+        $params = [];
+        if ($userRole !== 'admin') {
+            $conditions[] = 'up.user_id = :user_id';
+            $params[':user_id'] = (string) $userId;
+        } elseif ($filterStudentId !== null && $filterStudentId > 0) {
+            $conditions[] = 'up.user_id = :filter_id';
+            $params[':filter_id'] = (string) $filterStudentId;
+        }
+
+        $search = trim($search);
+        if ($search !== '') {
+            $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search) . '%';
+            if ($userRole === 'admin') {
+                $params[':q_name'] = $like;
+                $params[':q_full'] = $like;
+                $params[':q_user'] = $like;
+                $conditions[] = '(up.original_name LIKE :q_name OR u.full_name LIKE :q_full OR u.username LIKE :q_user)';
+            } else {
+                $params[':q'] = $like;
+                $conditions[] = 'up.original_name LIKE :q';
+            }
+        }
+
+        $where = $conditions === [] ? '' : ' WHERE ' . implode(' AND ', $conditions);
+        return [$where, $params];
     }
 
     /**

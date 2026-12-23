@@ -10,6 +10,7 @@ use App\Repository\UserRepository;
 use App\Service\ClassService;
 use App\Service\StudentService;
 use App\Util\Format;
+use App\Util\Paginator;
 
 final class AdminController extends AbstractController
 {
@@ -49,26 +50,37 @@ final class AdminController extends AbstractController
 
         // Загружаем только данные активной вкладки (P4.2)
         if ($tab === 'students') {
+            $search = trim((string) $this->request->get('q', ''));
             /** @var ClassRepository $classes */
             $classes = $this->container->get(ClassRepository::class);
             /** @var UserRepository $users */
             $users = $this->container->get(UserRepository::class);
+            $pagination = new Paginator($users->countStudents($search), PAGE_SIZE, $this->request->intParam('page', 'get'));
             $data['classes'] = $classes->getAll();
-            $data['students'] = $users->getAllStudents();
+            $data['students'] = $users->getStudentsPage($search, $pagination->perPage, $pagination->offset);
+            $data['search'] = $search;
+            $data['pagination'] = $pagination;
+            $data['paginationBase'] = 'admin.php?tab=students&q=' . rawurlencode($search) . '&';
         } elseif ($tab === 'classes') {
             /** @var ClassRepository $classes */
             $classes = $this->container->get(ClassRepository::class);
             $data['classes'] = $classes->getAllWithStudentCount(); // один запрос вместо N+1 (P4.1)
         } elseif ($tab === 'files') {
             $studentId = $this->request->intParam('student_id', 'get');
+            $search = trim((string) $this->request->get('q', ''));
             /** @var UserRepository $users */
             $users = $this->container->get(UserRepository::class);
             $student = $studentId > 0 ? $users->findById($studentId) : null;
             if ($student !== null && $student['role'] === 'student') {
                 /** @var UploadRepository $uploads */
                 $uploads = $this->container->get(UploadRepository::class);
+                $total = $uploads->countForUser($studentId, 'admin', $studentId, $search);
+                $pagination = new Paginator($total, PAGE_SIZE, $this->request->intParam('page', 'get'));
                 $data['studentInfo'] = $student;
-                $data['studentFiles'] = $uploads->getForUser($studentId, 'admin');
+                $data['studentFiles'] = $uploads->getForUser($studentId, 'admin', $studentId, $search, $pagination->perPage, $pagination->offset);
+                $data['search'] = $search;
+                $data['pagination'] = $pagination;
+                $data['paginationBase'] = 'admin.php?tab=files&student_id=' . $studentId . '&q=' . rawurlencode($search) . '&';
             } else {
                 $data['studentInfo'] = null;
                 $data['studentFiles'] = [];

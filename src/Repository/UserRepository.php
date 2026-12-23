@@ -52,15 +52,69 @@ final class UserRepository
      */
     public function getAllStudents(): array
     {
-        $stmt = $this->connection->getPdo()->prepare('
+        return $this->getStudentsPage('', 0, 0);
+    }
+
+    /**
+     * Постраничный список учеников с поиском по логину, ФИО и классу.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getStudentsPage(string $search, int $limit, int $offset): array
+    {
+        $sql = '
             SELECT u.id, u.username, u.full_name, u.class_id, c.name AS class_name, u.created_at
             FROM users u
             LEFT JOIN classes c ON u.class_id = c.id
             WHERE u.role = :role
-            ORDER BY u.id DESC
-        ');
-        $stmt->execute([':role' => 'student']);
+        ';
+        $params = [':role' => 'student'];
+        if ($search !== '') {
+            $sql .= ' AND (u.username LIKE :q1 OR u.full_name LIKE :q2 OR c.name LIKE :q3)';
+            $params[':q1'] = self::like($search);
+            $params[':q2'] = self::like($search);
+            $params[':q3'] = self::like($search);
+        }
+        $sql .= ' ORDER BY u.id DESC';
+        if ($limit > 0) {
+            $sql .= ' LIMIT :limit OFFSET :offset';
+        }
+
+        $stmt = $this->connection->getPdo()->prepare($sql);
+        foreach ($params as $key => $value) {
+            $stmt->bindValue($key, $value, \PDO::PARAM_STR);
+        }
+        if ($limit > 0) {
+            $stmt->bindValue(':limit', $limit, \PDO::PARAM_INT);
+            $stmt->bindValue(':offset', max(0, $offset), \PDO::PARAM_INT);
+        }
+        $stmt->execute();
         return $stmt->fetchAll();
+    }
+
+    public function countStudents(string $search): int
+    {
+        $sql = '
+            SELECT COUNT(*)
+            FROM users u
+            LEFT JOIN classes c ON u.class_id = c.id
+            WHERE u.role = :role
+        ';
+        $params = [':role' => 'student'];
+        if ($search !== '') {
+            $sql .= ' AND (u.username LIKE :q1 OR u.full_name LIKE :q2 OR c.name LIKE :q3)';
+            $params[':q1'] = self::like($search);
+            $params[':q2'] = self::like($search);
+            $params[':q3'] = self::like($search);
+        }
+        $stmt = $this->connection->getPdo()->prepare($sql);
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
+    }
+
+    private static function like(string $needle): string
+    {
+        return '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $needle) . '%';
     }
 
     public function insertStudent(string $username, string $passwordHash, string $fullName, ?int $classId): int

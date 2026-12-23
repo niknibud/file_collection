@@ -45,14 +45,21 @@
 
 <!-- Список файлов -->
 <div class="card">
-    <div class="card-header">
-        <h5 class="mb-0">Загруженные файлы (<?= count($files) ?>)</h5>
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h5 class="mb-0">Загруженные файлы (<?= (int) ($pagination->total ?? count($files)) ?>)</h5>
+        <form method="GET" action="dashboard.php" class="d-flex" role="search">
+            <input type="search" name="q" value="<?= $e($search ?? '') ?>"
+                   class="form-control form-control-sm me-2" placeholder="Имя файла">
+            <button class="btn btn-sm btn-outline-secondary" type="submit">Найти</button>
+        </form>
     </div>
     <div class="card-body p-0">
         <?php if ($files === []): ?>
             <div class="text-center py-5">
                 <div class="display-1">📂</div>
-                <p class="text-muted mt-3">Файлов пока нет.</p>
+                <p class="text-muted mt-3">
+                    <?= ($search ?? '') !== '' ? 'Ничего не найдено.' : 'Файлов пока нет.' ?>
+                </p>
             </div>
         <?php else: ?>
             <div class="table-responsive">
@@ -85,5 +92,6 @@
                 </table>
             </div>
         <?php endif; ?>
+        <?= $this->partial('pagination', ['pagination' => $pagination ?? null, 'paginationBase' => $paginationBase ?? '']) ?>
     </div>
 </div>
