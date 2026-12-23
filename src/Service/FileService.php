@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Database\Connection;
+use App\Log;
 use App\Repository\UploadRepository;
 use App\Storage\FileStorage;
 use App\Validation\Validator;
@@ -27,17 +28,29 @@ final class FileService
         $validated = Validator::uploadedFile($file);
         // Успешный результат: [originalName, extension, size, mime]; иначе — список ошибок (строки)
         if (count($validated) !== 4 || !is_int($validated[2])) {
+            Log::warning('upload.rejected', [
+                'user_id' => $userId,
+                'name'    => is_array($file) ? (string) ($file['name'] ?? '') : '',
+                'errors'  => array_values(array_map('strval', $validated)),
+            ]);
             return ['success' => false, 'errors' => $validated];
         }
         [$originalName, $extension, $size, $mime] = $validated;
 
         $relativePath = $this->storage->moveUploadedFile($file, $userId, $extension);
         try {
-            $this->uploads->insert($userId, $originalName, $relativePath, $size, $mime);
+            $fileId = $this->uploads->insert($userId, $originalName, $relativePath, $size, $mime);
         } catch (Throwable $e) {
             $this->storage->delete($relativePath);
+            Log::exception($e, 'upload.db_failed');
             throw $e;
         }
+        Log::info('upload.stored', [
+            'user_id' => $userId,
+            'file_id' => $fileId,
+            'name'    => $originalName,
+            'size'    => $size,
+        ]);
         return ['success' => true, 'errors' => []];
     }
 
@@ -74,6 +87,12 @@ final class FileService
 
         if ($deleted) {
             $this->storage->delete((string) $file['file_path']);
+            Log::info('file.deleted', [
+                'file_id' => $fileId,
+                'user_id' => (int) $file['user_id'],
+                'actor_id' => $userId,
+                'role'    => $role,
+            ]);
         }
         return $deleted;
     }

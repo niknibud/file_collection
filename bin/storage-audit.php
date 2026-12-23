@@ -68,7 +68,7 @@ foreach ($orphanFiles as $relative) {
         if (@unlink($full)) {
             echo "    -> файл удалён\n";
         } else {
-            error_log('storage-audit: не удалось удалить сироту ' . $full);
+            App\Log::error('storage_audit.unlink_failed', ['path' => $full]);
             echo "    -> ОШИБКА удаления (см. логи)\n";
         }
     }

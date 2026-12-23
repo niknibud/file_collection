@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\Http\Csrf;
 use App\Http\Request;
+use App\Log;
 use App\Repository\UserRepository;
 use App\Validation\Validator;
 
@@ -81,6 +82,7 @@ final class AuthService
         $ip = Request::ip();
         $lockError = $this->users->getLoginLockError($username, $ip);
         if ($lockError !== null) {
+            Log::warning('auth.locked', ['username' => $username, 'ip' => $ip]);
             return ['success' => false, 'errors' => [$lockError]];
         }
 
@@ -95,6 +97,11 @@ final class AuthService
             if ($user !== null || $username !== '') {
                 $this->users->recordFailedLogin($username, $ip);
             }
+            Log::warning('auth.login_failed', [
+                'username' => mb_substr($username, 0, 50),
+                'ip'       => $ip,
+                'exists'   => $user !== null,
+            ]);
             return ['success' => false, 'errors' => ['Неверное имя пользователя или пароль.']];
         }
 
@@ -103,12 +110,16 @@ final class AuthService
         session_regenerate_id(true);
         $this->syncSessionUser($user);
         $this->csrf->regenerate();
+        Log::info('auth.login', ['user_id' => (int) $user['id'], 'role' => $user['role']]);
 
         return ['success' => true];
     }
 
     public function logout(): void
     {
+        if (isset($_SESSION['user_id'])) {
+            Log::info('auth.logout', ['user_id' => (int) $_SESSION['user_id']]);
+        }
         $_SESSION = [];
         if (ini_get('session.use_cookies')) {
             $params = session_get_cookie_params();
@@ -145,6 +156,7 @@ final class AuthService
         if ($fresh !== null) {
             $this->syncSessionUser($fresh); // обновляет отпечаток текущей сессии и инвалидирует другие
         }
+        Log::info('auth.password_changed', ['user_id' => $userId, 'forced' => $forced]);
         return ['success' => true, 'errors' => []];
     }
 

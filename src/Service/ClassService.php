@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Log;
 use App\Repository\ClassRepository;
 use App\Validation\Validator;
 use PDOException;
@@ -41,11 +42,16 @@ final class ClassService
             }
             throw $e;
         }
+        Log::info('class.created', ['name' => $name]);
         return ['success' => true, 'errors' => []];
     }
 
     public function delete(int $id): bool
     {
-        return $this->classes->delete($id);
+        $deleted = $this->classes->delete($id);
+        if ($deleted) {
+            Log::info('class.deleted', ['class_id' => $id]);
+        }
+        return $deleted;
     }
 }

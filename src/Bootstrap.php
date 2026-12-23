@@ -36,6 +36,8 @@ final class Bootstrap
     {
         self::registerAutoloader();
 
+        date_default_timezone_set(APP_TIMEZONE);
+
         $cli = PHP_SAPI === 'cli';
         if (!$cli) {
             ini_set('display_errors', '0');
@@ -51,6 +53,7 @@ final class Bootstrap
         }
 
         set_exception_handler(static function (Throwable $e) use ($cli): void {
+            Log::exception($e, 'uncaught');
             $message = sprintf(
                 'Uncaught %s: %s in %s:%d',
                 get_class($e),
@@ -58,7 +61,6 @@ final class Bootstrap
                 $e->getFile(),
                 $e->getLine()
             );
-            error_log($message);
 
             if ($cli) {
                 fwrite(STDERR, $message . PHP_EOL);

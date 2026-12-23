@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Storage;
 
+use App\Log;
 use RuntimeException;
 
 /**
@@ -53,7 +54,10 @@ final class FileStorage
         if (@unlink($full)) {
             return true;
         }
-        error_log('Не удалось удалить файл с диска: ' . $full . '; повторная очистка: bin/storage-audit.php --fix');
+        Log::error('file.unlink_failed', [
+            'path' => $full,
+            'hint' => 'повторная очистка: bin/storage-audit.php --fix',
+        ]);
         return false;
     }
 

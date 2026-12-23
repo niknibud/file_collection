@@ -9,6 +9,7 @@ use App\Http\Csrf;
 use App\Http\Flash;
 use App\Http\Request;
 use App\Http\Response;
+use App\Log;
 use App\Service\AuthService;
 use App\View;
 
@@ -54,6 +55,7 @@ abstract class AbstractController
     {
         $user = $this->auth->currentUser();
         if ($user === null) {
+            Log::info('access.redirect_to_login', ['uri' => $_SERVER['REQUEST_URI'] ?? null]);
             $this->response->redirect('login.php');
         }
         return $user;
@@ -63,6 +65,12 @@ abstract class AbstractController
     {
         $user = $this->requireLogin();
         if ($user['role'] !== 'admin') {
+            Log::warning('access.denied', [
+                'required' => 'admin',
+                'user_id'  => (int) $user['id'],
+                'role'     => $user['role'],
+                'uri'      => $_SERVER['REQUEST_URI'] ?? null,
+            ]);
             $this->response->redirect('dashboard.php');
         }
         return $user;

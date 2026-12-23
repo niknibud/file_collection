@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Database;
 
 use App\Http\Response;
+use App\Log;
+use DateTime;
+use DateTimeZone;
 use PDO;
 use PDOException;
 use Throwable;
@@ -25,7 +28,7 @@ final class Connection
             try {
                 (new Migrator($this))->run();
             } catch (Throwable $e) {
-                error_log('Ошибка миграции БД: ' . $e->getMessage());
+                Log::exception($e, 'db.migrate_failed');
                 $this->fail('Не удалось подготовить схему базы данных.', $e);
             }
             $this->migrated = true;
@@ -61,10 +64,36 @@ final class Connection
                 PDO::ATTR_EMULATE_PREPARES   => false,
             ]);
         } catch (PDOException $e) {
-            error_log('Ошибка подключения к БД: ' . $e->getMessage());
+            Log::error('db.connect_failed', [
+                'host'    => DB_HOST,
+                'db'      => DB_NAME,
+                'message' => $e->getMessage(),
+            ]);
             $this->fail('Не удалось подключиться к базе данных.', $e);
         }
 
+        $this->applyTimezone();
+
         return $this->pdo;
+    }
+
+    /**
+     * Приводит время сессии MySQL к APP_TIMEZONE, чтобы TIMESTAMP совпадали с PHP.
+     * Смещение фиксированное: на хостинге нет гарантии наличия таблиц часовых поясов MySQL.
+     */
+    private function applyTimezone(): void
+    {
+        if ($this->pdo === null) {
+            return;
+        }
+        try {
+            $offset = (new DateTimeZone(APP_TIMEZONE))->getOffset(new DateTime('now'));
+        } catch (\Throwable) {
+            return;
+        }
+        $sign = $offset < 0 ? '-' : '+';
+        $offset = abs($offset);
+        $literal = sprintf('%s%02d:%02d', $sign, intdiv($offset, 3600), intdiv($offset % 3600, 60));
+        $this->pdo->exec("SET time_zone = '{$literal}'");
     }
 }

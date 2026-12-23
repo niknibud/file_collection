@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Log;
 use App\Repository\UserRepository;
 use App\Validation\Validator;
 use PDOException;
@@ -61,6 +62,7 @@ final class InstallController extends AbstractController
                         }
                     }
                     if ($errors === []) {
+                        Log::info('install.admin_created', ['username' => $username]);
                         $this->flash->set('message', 'Администратор создан. Войдите в систему.');
                         $this->response->redirect('login.php');
                     }

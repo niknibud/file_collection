@@ -16,4 +16,10 @@ return [
 
     // '1', если сайт работает только по HTTPS
     'SESSION_COOKIE_SECURE' => '0',
+
+    // Часовой пояс приложения (PHP + time_zone сессии MySQL)
+    'APP_TIMEZONE' => 'Europe/Moscow',
+
+    // Каталог логов (по умолчанию BASE_DIR/logs). Должен быть доступен PHP на запись.
+    // 'LOG_DIR' => __DIR__ . '/../logs',
 ];
