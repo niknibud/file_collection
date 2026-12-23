@@ -20,7 +20,7 @@
 
 **Порядок работ:** строго по фазам. Не переносить код в новую архитектуру (фаза 3), пока не закрыты падения и критические уязвимости (фазы 0–2). Каждая фаза должна оставлять приложение работоспособным.
 
-## Структура (после фазы 3)
+## Структура (после фазы 4)
 
 ```
 index.php              # front controller: конфиг → контейнер → Bootstrap → роутер
@@ -29,7 +29,7 @@ delete.php, logout.php, install.php   # тонкие обёртки URL → inde
 config/config.php      # чтение ENV / config.local.php, константы
 config/config.local.php        # секреты хостинга (не коммитится)
 config/container.php   # сборка зависимостей (DI-контейнер)
-src/                   # Bootstrap, Container, View, Http/, Database/, Repository/,
+src/                   # Bootstrap, Container, View, Log, Http/, Database/, Repository/,
                        # Service/, Storage/, Validation/, Util/, Controller/
 templates/             # layout.php, страницы и admin/ (реальная разметка)
 assets/                # app.css, app.js (CSP без unsafe-inline)
@@ -38,8 +38,10 @@ sql/001_initial.sql    # единая начальная схема
 sql/migrations/        # версионированные миграции
 docker/apache.conf     # конфиг Apache
 .htaccess              # запреты для виртуального хостинга
+.user.ini              # лимиты PHP и часовой пояс для хостинга (PHP-FPM)
 Dockerfile, docker-compose.yml
 uploads/               # файлы пользователей (не коммитится)
+logs/                  # логи приложения (не коммитится, закрыт от веба)
 ```
 
 Развёртывание на хостинге: корень сайта = `public_html`, секреты — в `config/config.local.php`,
@@ -70,7 +72,8 @@ PHP на хосте может быть не установлен — прове
 4. **Файлы:** проверять не только расширение, но и MIME-тип по содержимому (`finfo`) и сигнатуры; не разрешать `svg`; санитизировать `original_name`; в `Content-Disposition` добавлять RFC 5987 (`filename*=UTF-8''...`); путь читать только через `realpath()` с проверкой границ `UPLOAD_DIR`.
 5. **SQL:** только prepared statements (`prepare()` + `execute()`), никогда `query()` с плейсхолдерами; никакой конкатенации пользовательского ввода в SQL.
 6. **Вывод:** экранировать все пользовательские данные (`htmlspecialchars` с `ENT_QUOTES | ENT_SUBSTITUTE`); не выводить сообщения PDO/стек вызовов конечному пользователю — писать в логи.
-7. **Секреты:** не хранить пароли по умолчанию и ключи в коде/README; секреты — через переменные окружения, `.env` (Docker) или `config/config.local.php` (хостинг, в `.gitignore`). Служебные каталоги (`config/`, `src/`, `sql/`, `docker/`, `bin/`, `templates/`) и файлы `.env`/`.git` не должны быть доступны через веб (Apache `<Directory>` в Docker и `.htaccess` на хостинге).
+7. **Секреты:** не хранить пароли по умолчанию и ключи в коде/README; секреты — через переменные окружения, `.env` (Docker) или `config/config.local.php` (хостинг, в `.gitignore`). Служебные каталоги (`config/`, `src/`, `sql/`, `docker/`, `bin/`, `templates/`, `logs/`) и файлы `.env`/`.git`/`.user.ini` не должны быть доступны через веб (Apache `<Directory>` в Docker и `.htaccess` на хостинге).
+8. **Логи:** писать события через `App\Log` (`Log::info|warning|error|exception`), а не через `error_log()` напрямую; в логи не попадают пароли, токены и содержимое файлов.
 
 ### Стиль и архитектура
 
@@ -85,5 +88,5 @@ PHP на хосте может быть не установлен — прове
 
 - `php -l` для всех изменённых PHP-файлов (без ошибок).
 - Ручной или автоматический прогон затронутых сценариев из `refactoring_plan.md` (раздел 10).
-- В коммит не попадают `uploads/`, `.env`, логи, локальные конфиги.
+- В коммит не попадают `uploads/`, `logs/`, `.env`, локальные конфиги.
 - Коммиты — небольшие, по одной задаче из плана, с указанием ID проблемы в сообщении (например, `Fix F-01: use prepare() in getAllStudents()`).

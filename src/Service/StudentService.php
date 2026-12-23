@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Database\Connection;
+use App\Log;
 use App\Repository\ClassRepository;
 use App\Repository\UploadRepository;
 use App\Repository\UserRepository;
@@ -52,13 +53,18 @@ final class StudentService
         }
 
         try {
-            $this->users->insertStudent($username, password_hash($password, PASSWORD_DEFAULT), $fullName, $classId);
+            $studentId = $this->users->insertStudent($username, password_hash($password, PASSWORD_DEFAULT), $fullName, $classId);
         } catch (PDOException $e) {
             if ($e->getCode() === '23000') {
                 return ['success' => false, 'errors' => ['Пользователь с таким именем уже существует.']];
             }
             throw $e;
         }
+        Log::info('student.created', [
+            'student_id' => $studentId,
+            'username'   => $username,
+            'class_id'   => $classId,
+        ]);
         return ['success' => true, 'errors' => []];
     }
 
@@ -72,6 +78,7 @@ final class StudentService
             return false;
         }
         $this->users->updatePassword($studentId, password_hash($newPassword, PASSWORD_DEFAULT));
+        Log::warning('student.password_reset', ['student_id' => $studentId]);
         return true;
     }
 
@@ -87,6 +94,7 @@ final class StudentService
             $pdo->commit();
         } catch (\Throwable $e) {
             $pdo->rollBack();
+            Log::exception($e, 'student.delete_failed');
             throw $e;
         }
 
@@ -98,6 +106,7 @@ final class StudentService
             $this->storage->delete((string) $path);
         }
         $this->storage->deleteUserDir($studentId);
+        Log::info('student.deleted', ['student_id' => $studentId, 'files' => count($filePaths)]);
 
         return true;
     }

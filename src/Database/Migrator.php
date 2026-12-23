@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Database;
 
+use App\Log;
 use PDOException;
 
 /**
@@ -77,7 +78,7 @@ final class Migrator
                     }
                 }
                 $insertStmt->execute([':version' => $version, ':checksum' => $checksum]);
-                error_log("[migrate] применена {$version}");
+                Log::info('db.migration_applied', ['version' => $version]);
             }
         } finally {
             // query()+fetchColumn(): exec() не вычитывает результат и блокирует последующие запросы (ошибка 2014).

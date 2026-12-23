@@ -9,6 +9,8 @@ PHP-приложение для загрузки и хранения файло�
 - **Учитель** создаёт учеников, видит файлы всех учеников
 - **Ученик** загружает файлы и видит только свои
 - **Слоистая архитектура**: front controller `index.php`, контейнер зависимостей, репозитории, сервисы и шаблоны `templates/`
+- **Логирование**: единый лог `logs/app.log` (ошибки БД, входы, загрузки/удаления, отказы в правах) с ротацией и откатом в `error_log()`
+- **Скачивание больших файлов**: поддержка `Range` (докачка, перемотка видео/PDF)
 - **Работает и на виртуальном хостинге**: достаточно скопировать файлы по FTP (Docker нужен только для разработки)
 
 ## Быстрый старт через Docker
@@ -73,11 +75,12 @@ file_collection/
 │   ├── config.local.php.example  # Пример секретов для хостинга (копируется в config.local.php)
 │   └── container.php       # Сборка зависимостей (DI)
 ├── src/
-│   ├── Bootstrap.php       # Автозагрузка, заголовки безопасности, сессия, ошибки
+│   ├── Bootstrap.php       # Автозагрузка, часовой пояс, заголовки безопасности, сессия, ошибки
 │   ├── Container.php       # Минимальный DI-контейнер
 │   ├── View.php            # Рендер шаблонов + экранирование
+│   ├── Log.php             # Простой логгер (logs/app.log, откат в error_log)
 │   ├── Http/               # Request, Response, Csrf, Flash
-│   ├── Database/           # Connection (ленивое PDO), Migrator
+│   ├── Database/           # Connection (ленивое PDO, time_zone), Migrator
 │   ├── Repository/         # UserRepository, ClassRepository, UploadRepository
 │   ├── Service/            # AuthService, StudentService, ClassService, FileService
 │   ├── Storage/            # FileStorage (пути внутри uploads/)
@@ -98,19 +101,38 @@ file_collection/
 │   └── migrations/         # Версионированные миграции
 ├── docker/apache.conf      # Конфиг Apache (запрет доступа к служебным каталогам)
 ├── .htaccess               # Аналогичные запреты для виртуального хостинга
+├── .user.ini               # Лимиты PHP и часовой пояс для хостинга (PHP-FPM)
 ├── uploads/                # Файлы пользователей (в Docker — volume uploads_data)
+├── logs/                   # Логи приложения (app.log; закрыт от веба)
 ├── Dockerfile, docker-compose.yml
 ├── AGENTS.md, analysis.md, refactoring_plan.md
 └── README.md
 ```
 
+## Логирование и диагностика
+
+- Все значимые события пишутся в `logs/app.log` в формате `[дата] [уровень] событие {json-контекст}`: ошибки подключения/миграций БД, входы и неудачные входы, блокировки, смена пароля, создание/удаление учеников и классов, загрузки (успешные и отклонённые), скачивания/удаления, отказы в правах.
+- Файл ротируется по достижении 5 МБ (`app.log.1`). Каталог `logs/` закрыт от веба (`.htaccess` и `docker/apache.conf`) и исключён из Git.
+- Если каталог недоступен на запись, логгер автоматически пишет в `error_log()` (в Docker — stderr контейнера, видно в `docker compose logs -f app`).
+- Путь можно переопределить переменной `LOG_DIR`, часовой пояс — `APP_TIMEZONE` (по умолчанию `Europe/Moscow`).
+
+## Требования хостинга
+
+- PHP **8.2+** с расширениями `pdo_mysql`, `mbstring`, `fileinfo`.
+- MySQL **8.0+** (или совместимый) и права на создание таблиц.
+- Каталоги `uploads/` и `logs/` должны быть доступны PHP на запись.
+- Опционально: OPcache (обычно включён в панели хостинга).
+
+Быстрая проверка после загрузки: откройте `/index.php` (должно быть 200), затем `/config/config.php`, `/src/View.php`, `/sql/001_initial.sql`, `/.env`, `/logs/app.log` (все — 403).
+
 ## Развёртывание на виртуальном хостинге (TimeWeb, без Docker)
 
-1. Скопируйте файлы проекта в корень сайта (`public_html`). Каталог `uploads/` должен быть доступен на запись PHP.
-2. Создайте БД и пользователя MySQL 8, затем скопируйте `config/config.local.php.example` в `config/config.local.php` и укажите `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`, случайный `SETUP_TOKEN` и `SESSION_COOKIE_SECURE=1` для HTTPS. Файл исключён из Git и `config/` закрыт от веба через `.htaccess`.
-3. Откройте сайт: схема БД создастся автоматически при первом запросе (таблица `schema_migrations`).
-4. Создайте учителя на странице `/install.php` (нужен `SETUP_TOKEN`) — CLI и SSH на хостинге не требуются.
-5. Проверьте, что `.htaccess` применяется: `/config/config.php`, `/src/View.php`, `/sql/001_initial.sql`, `/.env` должны отдавать 403.
+1. Скопируйте файлы проекта в корень сайта (`public_html`). Каталоги `uploads/` и `logs/` должны быть доступны на запись PHP.
+2. Создайте БД и пользователя MySQL 8, затем скопируйте `config/config.local.php.example` в `config/config.local.php` и укажите `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`, случайный `SETUP_TOKEN`, `APP_TIMEZONE` и `SESSION_COOKIE_SECURE=1` для HTTPS. Файл исключён из Git и `config/` закрыт от веба через `.htaccess`.
+3. Убедитесь, что `.user.ini` в корне сайта читается PHP-FPM (лимиты загрузки 100 МБ, часовой пояс). Если хостинг игнорирует `.user.ini`, задайте те же параметры в панели управления.
+4. Откройте сайт: схема БД создастся автоматически при первом запросе (таблица `schema_migrations`).
+5. Создайте учителя на странице `/install.php` (нужен `SETUP_TOKEN`) — CLI и SSH на хостинге не требуются.
+6. Проверьте, что `.htaccess` применяется: `/config/config.php`, `/src/View.php`, `/sql/001_initial.sql`, `/.env`, `/logs/app.log` должны отдавать 403.
 
 ## Схема БД
 

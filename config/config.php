@@ -40,6 +40,13 @@ define('SESSION_COOKIE_SECURE', in_array(strtolower((string) env('SESSION_COOKIE
 // Токен однократной веб-установки первого админа (без дефолтного значения!)
 define('SETUP_TOKEN', (string) env('SETUP_TOKEN', ''));
 
+// Часовой пояс приложения: используется PHP и сессией MySQL, чтобы время в интерфейсе
+// совпадало независимо от настроек сервера БД (Docker — UTC, хостинг — локальное время).
+define('APP_TIMEZONE', (string) env('APP_TIMEZONE', 'Europe/Moscow'));
+
+// Логи приложения (каталог исключён из Git и закрыт от веб-доступа)
+define('LOG_DIR', (string) env('LOG_DIR', BASE_DIR . '/logs'));
+
 // Параметры загрузки файлов
 define('UPLOAD_DIR', BASE_DIR . '/uploads/');
 define('MAX_FILE_SIZE', 100 * 1024 * 1024); // 100 МБ

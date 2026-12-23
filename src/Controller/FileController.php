@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Log;
 use App\Service\FileService;
 
 final class FileController extends AbstractController
@@ -21,6 +22,11 @@ final class FileController extends AbstractController
         $files = $this->container->get(FileService::class);
         $file = $files->forDownload($fileId, (int) $user['id'], (string) $user['role']);
         if ($file === null) {
+            Log::warning('file.download_denied', [
+                'file_id' => $fileId,
+                'user_id' => (int) $user['id'],
+                'role'    => $user['role'],
+            ]);
             $this->response->redirect($fallback);
         }
 
@@ -53,6 +59,11 @@ final class FileController extends AbstractController
         if ($files->delete($fileId, (int) $user['id'], (string) $user['role'])) {
             $this->flash->set('message', 'Файл удалён.');
         } else {
+            Log::warning('file.delete_denied', [
+                'file_id' => $fileId,
+                'user_id' => (int) $user['id'],
+                'role'    => $user['role'],
+            ]);
             $this->flash->set('error', 'Файл не найден.');
         }
 
