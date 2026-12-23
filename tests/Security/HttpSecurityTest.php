@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Security;
 
+use App\Repository\ClassRepository;
 use App\Repository\UploadRepository;
 use App\Repository\UserRepository;
 use App\Service\StudentService;
@@ -11,7 +12,8 @@ use Tests\AppTestCase;
 use Tests\Support\HttpClient;
 
 /**
- * Регрессионные тесты безопасности через реальный веб-сервер (php -S) и ext-curl (P5.4).
+ * Тесты через реальный веб-сервер (php -S) и ext-curl (P5.4):
+ * регрессии на уязвимости и сквозные проверки обычных сценариев.
  *
  * @phpstan-type Client HttpClient
  */
@@ -207,6 +209,97 @@ final class HttpSecurityTest extends AppTestCase
         self::assertSame(404, $response->status);
     }
 
+    public function testDashboardUploadWithoutCsrfIsRejected(): void
+    {
+        $this->seedStudent('student1');
+
+        $client = new HttpClient(self::$baseUrl);
+        $token = $client->csrfToken('/login.php');
+        self::assertSame(302, $client->post('/login.php', [
+            'csrf_token' => $token,
+            'username'   => 'student1',
+            'password'   => 'Password1',
+        ])->status);
+
+        $path = sys_get_temp_dir() . '/note_' . bin2hex(random_bytes(4)) . '.txt';
+        file_put_contents($path, "data\n");
+        $response = $client->postMultipart('/dashboard.php', [], ['file' => $path]);
+        unlink($path);
+
+        self::assertSame(403, $response->status);
+    }
+
+    public function testAdminCreatesClassAndStudentOverHttp(): void
+    {
+        $this->seedAdmin();
+
+        $client = new HttpClient(self::$baseUrl);
+        $this->login($client, 'teacher', 'Password1');
+
+        $classToken = $client->csrfToken('/admin.php?tab=classes');
+        $created = $client->post('/admin.php?tab=classes', [
+            'csrf_token'   => $classToken,
+            'action'       => 'create_class',
+            'class_name'   => '9В',
+            'teacher_name' => 'Петрова А. И.',
+        ]);
+        self::assertSame(302, $created->status);
+        self::assertStringContainsString('tab=classes', (string) $created->header('location'));
+
+        $classes = $this->classes()->getAll();
+        self::assertCount(1, $classes);
+        $classId = (int) $classes[0]['id'];
+
+        $studentToken = $client->csrfToken('/admin.php?tab=students');
+        $student = $client->post('/admin.php?tab=students', [
+            'csrf_token' => $studentToken,
+            'action'     => 'create_student',
+            'username'   => 'http_student',
+            'password'   => 'Password1',
+            'full_name'  => 'HTTP Ученик',
+            'class_id'   => (string) $classId,
+        ]);
+        self::assertSame(302, $student->status);
+        self::assertStringContainsString('tab=students', (string) $student->header('location'));
+
+        $createdStudent = $this->users()->findByUsername('http_student');
+        self::assertNotNull($createdStudent);
+        self::assertSame('student', $createdStudent['role']);
+        self::assertSame($classId, (int) $createdStudent['class_id']);
+    }
+
+    public function testStudentUploadsDownloadsAndDeletesOwnFileOverHttp(): void
+    {
+        $studentId = $this->seedStudent('http_stu');
+
+        $client = new HttpClient(self::$baseUrl);
+        $this->login($client, 'http_stu', 'Password1');
+
+        $token = $client->csrfToken('/dashboard.php');
+        $path = sys_get_temp_dir() . '/http_note_' . bin2hex(random_bytes(4)) . '.txt';
+        file_put_contents($path, "hello from http\n");
+
+        $upload = $client->postMultipart('/dashboard.php', ['csrf_token' => $token], ['file' => $path]);
+        unlink($path);
+        self::assertSame(302, $upload->status, 'Успешная загрузка должна редиректить на dashboard.php');
+        self::assertSame(1, $this->uploads()->getStats($studentId)['file_count']);
+
+        $files = $this->uploads()->getForUser($studentId, 'student');
+        self::assertCount(1, $files);
+        $fileId = (int) $files[0]['id'];
+
+        $download = $client->get('/download.php?id=' . $fileId);
+        self::assertSame(200, $download->status);
+        self::assertSame("hello from http\n", $download->body);
+
+        $delete = $client->post('/delete.php', [
+            'csrf_token' => $client->csrfToken('/dashboard.php'),
+            'id'         => (string) $fileId,
+        ]);
+        self::assertSame(302, $delete->status);
+        self::assertSame(0, $this->uploads()->getStats($studentId)['file_count']);
+    }
+
     private function login(HttpClient $client, string $username, string $password): void
     {
         $token = $client->csrfToken('/login.php');
@@ -252,6 +345,11 @@ final class HttpSecurityTest extends AppTestCase
     private function users(): UserRepository
     {
         return $this->container()->get(UserRepository::class);
+    }
+
+    private function classes(): ClassRepository
+    {
+        return $this->container()->get(ClassRepository::class);
     }
 
     private function uploads(): UploadRepository
