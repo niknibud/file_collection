@@ -25,6 +25,17 @@
         <include>
             <directory>src</directory>
         </include>
+        <!--
+            Входные точки и HTTP-обвязка проверяются сквозными тестами через
+            реальный веб-сервер (tests/Security/HttpSecurityTest), который
+            выполняется в отдельном процессе, поэтому его покрытие драйвер
+            покрытия не видит — исключаем из знаменателя.
+        -->
+        <exclude>
+            <directory>src/Controller</directory>
+            <file>src/Bootstrap.php</file>
+            <file>src/Http/Response.php</file>
+        </exclude>
     </source>
     <php>
         <ini name="error_reporting" value="E_ALL"/>

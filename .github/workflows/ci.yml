@@ -115,6 +115,146 @@ jobs:
       - name: Прогнать тесты
         run: composer test
 
+  coverage:
+    name: Покрытие кода (≥80%)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: file_collection_test
+          MYSQL_USER: fileuser
+          MYSQL_PASSWORD: secret
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      DB_HOST: 127.0.0.1
+      DB_NAME: file_collection_test
+      DB_USER: fileuser
+      DB_PASS: secret
+      DB_ROOT_USER: root
+      DB_ROOT_PASSWORD: root
+      APP_TIMEZONE: Europe/Moscow
+      SETUP_TOKEN: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Установить PHP 8.2 с pcov
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, mbstring, fileinfo, curl
+          coverage: pcov
+          tools: composer:v2
+
+      - name: Кэш Composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: Установить зависимости
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Ожидать MySQL
+        run: |
+          for i in $(seq 1 30); do
+            if mysqladmin ping -h 127.0.0.1 -uroot -proot --silent; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "MySQL не поднялась" >&2
+          exit 1
+
+      - name: Покрытие и порог 80%
+        run: composer coverage
+
+      - name: Сохранить отчёт покрытия
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: build/clover.xml
+          if-no-files-found: ignore
+
+  mutation:
+    name: Мутационное тестирование (Infection)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: file_collection_test
+          MYSQL_USER: fileuser
+          MYSQL_PASSWORD: secret
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      DB_HOST: 127.0.0.1
+      DB_NAME: file_collection_test
+      DB_USER: fileuser
+      DB_PASS: secret
+      DB_ROOT_USER: root
+      DB_ROOT_PASSWORD: root
+      APP_TIMEZONE: Europe/Moscow
+      SETUP_TOKEN: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Установить PHP 8.2 с pcov
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, mbstring, fileinfo, curl
+          coverage: pcov
+          tools: composer:v2
+
+      - name: Кэш Composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: Установить зависимости
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Ожидать MySQL
+        run: |
+          for i in $(seq 1 30); do
+            if mysqladmin ping -h 127.0.0.1 -uroot -proot --silent; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "MySQL не поднялась" >&2
+          exit 1
+
+      - name: Мутационный анализ
+        run: composer mutation
+
+      - name: Сохранить отчёт мутаций
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report
+          path: build/infection.log
+          if-no-files-found: ignore
+
   docker:
     name: Сборка Docker-образа и smoke-тест
     runs-on: ubuntu-latest

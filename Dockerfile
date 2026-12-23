@@ -13,6 +13,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Устанавливаем расширения (fileinfo входит в PHP 8.2 по умолчанию)
 RUN docker-php-ext-install pdo_mysql opcache && docker-php-ext-enable opcache
 
+# pcov — драйвер покрытия для тестов и мутационного анализа (P6.4).
+# Инструментируется только src/, чтобы не тратить память на vendor/.
+RUN pecl install pcov && docker-php-ext-enable pcov \
+    && { echo 'pcov.enabled=1'; echo 'pcov.directory=/var/www/html/src'; } > /usr/local/etc/php/conf.d/pcov.ini
+
 # Настройки PHP: лимиты загрузки, скрытие ошибок, логирование в stderr
 RUN { \
         echo 'upload_max_filesize=100M'; \

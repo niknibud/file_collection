@@ -44,5 +44,16 @@ final class PaginatorTest extends TestCase
         self::assertSame([1, 2, 3], (new Paginator(45, 20, 2))->window());
         self::assertSame([1], (new Paginator(10, 20, 1))->window());
         self::assertSame([1, 2, 3, 4, 5], (new Paginator(100, 20, 3))->window());
+        // Радиус по умолчанию — 2 (окно из пяти страниц)
+        self::assertSame([48, 49, 50, 51, 52], (new Paginator(1000, 10, 50))->window());
+    }
+
+    public function testNonPositivePerPageFallsBackToOne(): void
+    {
+        $paginator = new Paginator(45, 0, 2);
+
+        self::assertSame(45, $paginator->pages);
+        self::assertSame(2, $paginator->page);
+        self::assertSame(1, $paginator->offset);
     }
 }
