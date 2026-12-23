@@ -27,12 +27,7 @@ final class AdminController extends AbstractController
         $error = $flash['error'];
 
         if ($this->request->isPost()) {
-            $postError = $this->handleAction();
-            if ($postError !== null) {
-                $error = $postError;
-            } else {
-                $this->response->redirect('admin.php?tab=' . $tab);
-            }
+            $error = $this->handleAction();
         }
 
         $data = [
@@ -78,13 +73,11 @@ final class AdminController extends AbstractController
     }
 
     /**
-     * Обрабатывает POST-действие. Возвращает текст ошибки или null при успехе/редиректе.
+     * Обрабатывает POST-действие. Возвращает текст ошибки; при успехе выполняет редирект и завершает запрос.
      */
-    private function handleAction(): ?string
+    private function handleAction(): string
     {
-        if (!$this->csrf->verify($this->request->post('csrf_token'))) {
-            return 'Ошибка безопасности.';
-        }
+        $this->requireCsrf();
 
         $action = (string) $this->request->post('action', '');
         /** @var ClassService $classService */

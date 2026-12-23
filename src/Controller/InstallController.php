@@ -34,9 +34,8 @@ final class InstallController extends AbstractController
 
         $errors = [];
         if ($this->request->isPost()) {
-            if (!$this->csrf->verify($this->request->post('csrf_token'))) {
-                $errors[] = 'Ошибка безопасности.';
-            } elseif (!hash_equals(SETUP_TOKEN, (string) $this->request->post('setup_token', ''))) {
+            $this->requireCsrf();
+            if (!hash_equals(SETUP_TOKEN, (string) $this->request->post('setup_token', ''))) {
                 $errors[] = 'Неверный токен установки.';
             } else {
                 $username = trim((string) $this->request->post('username', ''));

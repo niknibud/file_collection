@@ -16,24 +16,21 @@ final class AuthController extends AbstractController
         $errors = [];
         $username = '';
         if ($this->request->isPost()) {
-            if (!$this->csrf->verify($this->request->post('csrf_token'))) {
-                $errors[] = 'Ошибка безопасности.';
+            $this->requireCsrf();
+            $username = trim((string) $this->request->post('username', ''));
+            $password = (string) $this->request->post('password', '');
+            if ($username === '' || $password === '') {
+                $errors[] = 'Введите имя пользователя и пароль.';
             } else {
-                $username = trim((string) $this->request->post('username', ''));
-                $password = (string) $this->request->post('password', '');
-                if ($username === '' || $password === '') {
-                    $errors[] = 'Введите имя пользователя и пароль.';
-                } else {
-                    $result = $this->auth->login($username, $password);
-                    if ($result['success']) {
-                        $user = $this->auth->currentUser();
-                        if (!empty($user['must_change_password'])) {
-                            $this->flash->set('message', 'Необходимо сменить временный пароль перед началом работы.');
-                        }
-                        $this->response->redirect($this->auth->passwordChangeTarget($user));
+                $result = $this->auth->login($username, $password);
+                if ($result['success']) {
+                    $user = $this->auth->currentUser();
+                    if (!empty($user['must_change_password'])) {
+                        $this->flash->set('message', 'Необходимо сменить временный пароль перед началом работы.');
                     }
-                    $errors = $result['errors'];
+                    $this->response->redirect($this->auth->passwordChangeTarget($user));
                 }
+                $errors = $result['errors'];
             }
         }
 
@@ -61,22 +58,19 @@ final class AuthController extends AbstractController
         $mustChangePassword = (bool) ($user['must_change_password'] ?? false);
 
         if ($this->request->isPost()) {
-            if (!$this->csrf->verify($this->request->post('csrf_token'))) {
-                $errors[] = 'Ошибка безопасности.';
-            } else {
-                $newPassword = (string) $this->request->post('new_password', '');
-                $confirmPassword = (string) $this->request->post('confirm_password', '');
-                if ($newPassword === '' && !$mustChangePassword) {
-                    $errors[] = 'Введите новый пароль.';
-                } elseif ($newPassword !== '' || $mustChangePassword) {
-                    $result = $this->auth->changePassword((int) $user['id'], $newPassword, $confirmPassword);
-                    if ($result['success']) {
-                        $flashMessage = $this->flash->take()['message'];
-                        $message = $flashMessage ?? 'Пароль изменён.';
-                        $mustChangePassword = false;
-                    } else {
-                        $errors = $result['errors'];
-                    }
+            $this->requireCsrf();
+            $newPassword = (string) $this->request->post('new_password', '');
+            $confirmPassword = (string) $this->request->post('confirm_password', '');
+            if ($newPassword === '' && !$mustChangePassword) {
+                $errors[] = 'Введите новый пароль.';
+            } elseif ($newPassword !== '' || $mustChangePassword) {
+                $result = $this->auth->changePassword((int) $user['id'], $newPassword, $confirmPassword);
+                if ($result['success']) {
+                    $flashMessage = $this->flash->take()['message'];
+                    $message = $flashMessage ?? 'Пароль изменён.';
+                    $mustChangePassword = false;
+                } else {
+                    $errors = $result['errors'];
                 }
             }
         }

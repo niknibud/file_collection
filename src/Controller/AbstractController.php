@@ -51,6 +51,9 @@ abstract class AbstractController
         ], $data));
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
     protected function requireLogin(): ?array
     {
         $user = $this->auth->currentUser();
@@ -61,6 +64,9 @@ abstract class AbstractController
         return $user;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     protected function requireAdmin(): array
     {
         $user = $this->requireLogin();
@@ -74,5 +80,26 @@ abstract class AbstractController
             $this->response->redirect('dashboard.php');
         }
         return $user;
+    }
+
+    /**
+     * Проверка CSRF для мутирующих POST-запросов: при неверном токене отдаёт 403.
+     */
+    protected function requireCsrf(): void
+    {
+        if ($this->csrf->verify($this->request->post('csrf_token'))) {
+            return;
+        }
+
+        Log::warning('csrf.rejected', [
+            'uri'     => $_SERVER['REQUEST_URI'] ?? null,
+            'user_id' => isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null,
+        ]);
+
+        $this->response->errorPage(
+            403,
+            'Запрос отклонён',
+            'Токен безопасности недействителен. Обновите страницу и повторите действие.'
+        );
     }
 }
