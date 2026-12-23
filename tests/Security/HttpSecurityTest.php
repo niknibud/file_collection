@@ -1,0 +1,288 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Security;
+
+use App\Repository\UploadRepository;
+use App\Repository\UserRepository;
+use App\Service\StudentService;
+use Tests\AppTestCase;
+use Tests\Support\HttpClient;
+
+/**
+ * Регрессионные тесты безопасности через реальный веб-сервер (php -S) и ext-curl (P5.4).
+ *
+ * @phpstan-type Client HttpClient
+ */
+final class HttpSecurityTest extends AppTestCase
+{
+    private static ?string $baseUrl = null;
+    /** @var resource|null */
+    private static $server = null;
+
+    public static function setUpBeforeClass(): void
+    {
+        $port = self::freePort();
+        self::$baseUrl = 'http://127.0.0.1:' . $port;
+        $logFile = sys_get_temp_dir() . '/fc_php_server.log';
+
+        $process = proc_open(
+            [PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', BASE_DIR],
+            [
+                0 => ['pipe', 'r'],
+                1 => ['file', $logFile, 'a'],
+                2 => ['file', $logFile, 'a'],
+            ],
+            $pipes,
+            BASE_DIR
+        );
+        if (!is_resource($process)) {
+            self::fail('Не удалось запустить встроенный сервер PHP');
+        }
+        self::$server = $process;
+        if (isset($pipes[0]) && is_resource($pipes[0])) {
+            fclose($pipes[0]);
+        }
+
+        self::waitForServer(self::$baseUrl . '/index.php');
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        if (is_resource(self::$server)) {
+            proc_terminate(self::$server);
+            proc_close(self::$server);
+        }
+        self::$server = null;
+        self::$baseUrl = null;
+    }
+
+    protected function setUp(): void
+    {
+        $this->requireDatabase();
+    }
+
+    public function testPublicPageSendsSecurityHeaders(): void
+    {
+        $response = (new HttpClient(self::$baseUrl))->get('/index.php');
+
+        self::assertSame(200, $response->status);
+        self::assertSame('nosniff', $response->header('x-content-type-options'));
+        self::assertSame('DENY', $response->header('x-frame-options'));
+
+        $csp = (string) $response->header('content-security-policy');
+        self::assertStringContainsString("default-src 'self'", $csp);
+        self::assertSame(1, preg_match('/script-src([^;]*)/', $csp, $matches));
+        self::assertStringNotContainsString("'unsafe-inline'", $matches[1]);
+    }
+
+    public function testPostWithoutCsrfTokenIsRejected(): void
+    {
+        $client = new HttpClient(self::$baseUrl);
+        self::assertSame(200, $client->get('/login.php')->status);
+
+        $missing = $client->post('/login.php', ['username' => 'teacher', 'password' => 'Password1']);
+        self::assertSame(403, $missing->status);
+
+        $tampered = $client->post('/login.php', [
+            'csrf_token' => str_repeat('0', 64),
+            'username'   => 'teacher',
+            'password'   => 'Password1',
+        ]);
+        self::assertSame(403, $tampered->status);
+    }
+
+    public function testSessionIdRegeneratesOnLogin(): void
+    {
+        $this->seedAdmin();
+
+        $client = new HttpClient(self::$baseUrl);
+        self::assertSame(200, $client->get('/login.php')->status);
+        $before = $client->sessionId();
+        self::assertNotNull($before);
+
+        $this->login($client, 'teacher', 'Password1');
+
+        $after = $client->sessionId();
+        self::assertNotNull($after);
+        self::assertNotSame($before, $after, 'ID сессии должен меняться при входе');
+    }
+
+    public function testGetRequestCannotDeleteFile(): void
+    {
+        $studentId = $this->seedStudent('student1');
+        $file = $this->seedFile($studentId, 'note.txt', 'hello');
+
+        $client = new HttpClient(self::$baseUrl);
+        $this->login($client, 'student1', 'Password1');
+
+        $response = $client->get('/delete.php?id=' . $file['id']);
+
+        self::assertSame(302, $response->status);
+        self::assertNotNull($this->uploads()->findForUser($file['id'], $studentId, 'student'));
+        self::assertFileExists($file['absolute']);
+    }
+
+    public function testStudentCannotDownloadForeignFile(): void
+    {
+        $ownerId = $this->seedStudent('owner');
+        $this->seedStudent('other');
+        $file = $this->seedFile($ownerId, 'secret.txt', 'top secret');
+
+        $other = new HttpClient(self::$baseUrl);
+        $this->login($other, 'other', 'Password1');
+        $denied = $other->get('/download.php?id=' . $file['id']);
+
+        self::assertSame(302, $denied->status);
+        self::assertStringNotContainsString('top secret', $denied->body);
+
+        $owner = new HttpClient(self::$baseUrl);
+        $this->login($owner, 'owner', 'Password1');
+        $allowed = $owner->get('/download.php?id=' . $file['id']);
+
+        self::assertSame(200, $allowed->status);
+        self::assertSame('top secret', $allowed->body);
+    }
+
+    public function testDownloadHeadersAreHardened(): void
+    {
+        $studentId = $this->seedStudent('student1');
+        $file = $this->seedFile($studentId, "weird\";name.txt", 'data');
+
+        $client = new HttpClient(self::$baseUrl);
+        $this->login($client, 'student1', 'Password1');
+        $response = $client->get('/download.php?id=' . $file['id']);
+
+        self::assertSame(200, $response->status);
+        $disposition = (string) $response->header('content-disposition');
+        self::assertStringContainsString('attachment', $disposition);
+        self::assertStringContainsString("filename*=UTF-8''", $disposition);
+        self::assertStringNotContainsString("\r", $disposition);
+        self::assertStringNotContainsString("\n", $disposition);
+        self::assertSame('nosniff', $response->header('x-content-type-options'));
+    }
+
+    public function testUploadRejectsPhpDisguisedAsJpgOverHttp(): void
+    {
+        $studentId = $this->seedStudent('student1');
+
+        $client = new HttpClient(self::$baseUrl);
+        $this->login($client, 'student1', 'Password1');
+        $token = $client->csrfToken('/dashboard.php');
+
+        $path = sys_get_temp_dir() . '/note_' . bin2hex(random_bytes(4)) . '.jpg';
+        file_put_contents($path, "<?php echo 'pwned'; ?>");
+
+        $response = $client->postMultipart('/dashboard.php', ['csrf_token' => $token], ['file' => $path]);
+        unlink($path);
+
+        self::assertSame(200, $response->status);
+        self::assertStringContainsString('Содержимое файла не соответствует', $response->body);
+        self::assertSame(0, $this->uploads()->getStats($studentId)['file_count']);
+    }
+
+    public function testAdminPageRequiresAuthentication(): void
+    {
+        $anonymous = (new HttpClient(self::$baseUrl))->get('/admin.php');
+        self::assertSame(302, $anonymous->status);
+        self::assertStringContainsString('login.php', (string) $anonymous->header('location'));
+
+        $this->seedAdmin();
+        $studentId = $this->seedStudent('student1');
+        self::assertGreaterThan(0, $studentId);
+
+        $client = new HttpClient(self::$baseUrl);
+        $this->login($client, 'student1', 'Password1');
+        $forbidden = $client->get('/admin.php');
+
+        self::assertSame(302, $forbidden->status);
+        self::assertStringContainsString('dashboard.php', (string) $forbidden->header('location'));
+    }
+
+    public function testInstallPageIsDisabledWithoutToken(): void
+    {
+        $response = (new HttpClient(self::$baseUrl))->get('/install.php');
+
+        self::assertSame(404, $response->status);
+    }
+
+    private function login(HttpClient $client, string $username, string $password): void
+    {
+        $token = $client->csrfToken('/login.php');
+        $response = $client->post('/login.php', [
+            'csrf_token' => $token,
+            'username'   => $username,
+            'password'   => $password,
+        ]);
+
+        self::assertSame(302, $response->status, 'Вход должен сопровождаться редиректом');
+    }
+
+    private function seedAdmin(): int
+    {
+        return $this->users()->insertAdmin('teacher', password_hash('Password1', PASSWORD_DEFAULT), 'Учитель', false);
+    }
+
+    private function seedStudent(string $username): int
+    {
+        $service = $this->container()->get(StudentService::class);
+        self::assertTrue($service->create($username, 'Password1', 'Иванов И.', null)['success']);
+
+        return (int) $this->users()->findByUsername($username)['id'];
+    }
+
+    /**
+     * @return array{id: int, absolute: string}
+     */
+    private function seedFile(int $userId, string $name, string $content): array
+    {
+        $relativePath = $userId . '/' . bin2hex(random_bytes(8)) . '.txt';
+        $absolutePath = UPLOAD_DIR . $relativePath;
+        if (!is_dir(dirname($absolutePath))) {
+            mkdir(dirname($absolutePath), 0777, true);
+        }
+        file_put_contents($absolutePath, $content);
+
+        $id = $this->uploads()->insert($userId, $name, $relativePath, strlen($content), 'text/plain');
+
+        return ['id' => $id, 'absolute' => $absolutePath];
+    }
+
+    private function users(): UserRepository
+    {
+        return $this->container()->get(UserRepository::class);
+    }
+
+    private function uploads(): UploadRepository
+    {
+        return $this->container()->get(UploadRepository::class);
+    }
+
+    private static function freePort(): int
+    {
+        $socket = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
+        if ($socket === false) {
+            self::fail('Не удалось найти свободный порт: ' . $error);
+        }
+        $name = (string) stream_socket_get_name($socket, false);
+        fclose($socket);
+
+        return (int) substr($name, (int) strrpos($name, ':') + 1);
+    }
+
+    private static function waitForServer(string $url): void
+    {
+        $deadline = microtime(true) + 5.0;
+        $context = stream_context_create(['http' => ['timeout' => 0.5, 'ignore_errors' => true]]);
+
+        do {
+            if (@file_get_contents($url, false, $context) !== false) {
+                return;
+            }
+            usleep(100_000);
+        } while (microtime(true) < $deadline);
+
+        self::fail('Встроенный сервер PHP не запустился (см. ' . sys_get_temp_dir() . '/fc_php_server.log)');
+    }
+}
