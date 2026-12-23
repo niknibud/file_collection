@@ -1,0 +1,12 @@
+# Файлы учеников отдаются только через download.php (проверка прав в PHP).
+# Прямой доступ по URL закрыт; на случай отключённого mod_rewrite работает этот файл.
+# Если UPLOAD_DIR вынесен за пределы public_html, файл не нужен.
+
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

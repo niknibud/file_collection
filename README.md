@@ -135,15 +135,18 @@ file_collection/
 │   ├── 001_initial.sql     # Единая начальная схема БД
 │   └── migrations/         # Версионированные миграции
 ├── docker/apache.conf      # Конфиг Apache (запрет доступа к служебным каталогам)
-├── .htaccess               # Аналогичные запреты для виртуального хостинга
+├── .htaccess               # Запреты для виртуального хостинга (config/, src/, logs/, uploads/ и др.)
+│   config/.htaccess и др.  # Дублирующие запреты внутри служебных каталогов (страховка без mod_rewrite)
 ├── .user.ini               # Лимиты PHP и часовой пояс для хостинга (PHP-FPM)
+├── .gitattributes          # Состав релизной сборки для хостинга (git archive, export-ignore)
 ├── tests/                  # Тесты (только для разработки): bootstrap, Support, Unit, Integration, Security
 ├── composer.json           # Зависимости только для разработки (phpunit, phpstan, infection), PSR-4 автозагрузка
 ├── phpunit.xml, phpstan.neon, infection.json5  # Тесты, статанализ и мутации
 ├── .github/workflows/ci.yml   # CI: линт, PHPStan, тесты, покрытие, мутации, сборка Docker
-├── uploads/                # Файлы пользователей (в Docker — volume uploads_data)
+├── uploads/                # Файлы пользователей (в Docker — volume uploads_data; .htaccess/.gitkeep в Git)
 ├── logs/                   # Логи приложения (app.log; закрыт от веба)
 ├── Dockerfile, docker-compose.yml
+├── DEPLOY.md               # Развёртывание на виртуальном хостинге (FTP/SSH, без Docker)
 ├── AGENTS.md, analysis.md, refactoring_plan.md
 └── README.md
 ```
@@ -168,12 +171,15 @@ file_collection/
 
 ## Развёртывание на виртуальном хостинге (TimeWeb, без Docker)
 
-1. Скопируйте файлы проекта в корень сайта (`public_html`). Каталоги `uploads/` и `logs/` должны быть доступны на запись PHP.
-2. Создайте БД и пользователя MySQL 8, затем скопируйте `config/config.local.php.example` в `config/config.local.php` и укажите `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`, случайный `SETUP_TOKEN`, `APP_TIMEZONE` и `SESSION_COOKIE_SECURE=1` для HTTPS. Файл исключён из Git и `config/` закрыт от веба через `.htaccess`.
-3. Убедитесь, что `.user.ini` в корне сайта читается PHP-FPM (лимиты загрузки 100 МБ, часовой пояс). Если хостинг игнорирует `.user.ini`, задайте те же параметры в панели управления.
-4. Откройте сайт: схема БД создастся автоматически при первом запросе (таблица `schema_migrations`).
-5. Создайте учителя на странице `/install.php` (нужен `SETUP_TOKEN`) — CLI и SSH на хостинге не требуются.
-6. Проверьте, что `.htaccess` применяется: `/config/config.php`, `/src/View.php`, `/sql/001_initial.sql`, `/.env`, `/logs/app.log`, `/tests/bootstrap.php` должны отдавать 403.
+Полная инструкция с командами, проверками и разбором проблем — в [`DEPLOY.md`](DEPLOY.md). Кратко:
+
+1. Залить рабочую часть проекта в корень сайта (`public_html`) — без `tests/`, `vendor/`, `composer.*`, `build/`, `.env`. Готовый список исключённых путей описан в `.gitattributes`, поэтому чистую сборку даёт `git archive HEAD`.
+2. Создать **пустую** БД MySQL 8 и пользователя (схему создаст приложение), затем создать `config/config.local.php` с `DB_*`, случайным `SETUP_TOKEN`, `APP_TIMEZONE` и `SESSION_COOKIE_SECURE=1` для HTTPS. Файл исключён из Git, права — `600`.
+3. Создать каталоги `uploads/` и `logs/` и дать PHP права на запись — либо вынести их за пределы `public_html` через `UPLOAD_DIR`/`LOG_DIR` (рекомендуется).
+4. Проверить, что `.user.ini` читается PHP-FPM (лимиты загрузки 100 МБ, часовой пояс); если хостинг использует mod_php — задать те же параметры в панели управления.
+5. Открыть `/index.php`: схема БД создастся автоматически при первом запросе (таблица `schema_migrations`).
+6. Создать учителя на `/install.php` (нужен `SETUP_TOKEN`), после чего очистить `SETUP_TOKEN`, чтобы страница установки стала недоступна.
+7. Проверить запреты: `/config/config.php`, `/src/View.php`, `/sql/001_initial.sql`, `/.env`, `/logs/app.log`, `/uploads/` должны отдавать 403. Загруженные файлы отдаются только через `download.php`.
 
 ## Схема БД
 

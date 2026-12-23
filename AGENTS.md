@@ -43,16 +43,19 @@ build/                 # артефакты покрытия и мутаций (
 sql/001_initial.sql    # единая начальная схема
 sql/migrations/        # версионированные миграции
 docker/apache.conf     # конфиг Apache
-.htaccess              # запреты для виртуального хостинга
+.htaccess              # запреты для виртуального хостинга (config/, src/, logs/, uploads/ и др.)
+config/.htaccess и др. # дубли в служебных каталогах — страховка при отключённом mod_rewrite
 .user.ini              # лимиты PHP и часовой пояс для хостинга (PHP-FPM)
+.gitattributes         # состав релизной сборки для хостинга (git archive, export-ignore)
 Dockerfile, docker-compose.yml
-uploads/               # файлы пользователей (не коммитится)
+uploads/               # файлы пользователей (содержимое не коммитится; .gitkeep/.htaccess — в Git)
 logs/                  # логи приложения (не коммитится, закрыт от веба)
 ```
 
 Развёртывание на хостинге: корень сайта = `public_html`, секреты — в `config/config.local.php`,
 первый админ — через `install.php` (при заданном `SETUP_TOKEN`) или CLI. Docker — только для разработки.
 `vendor/`, `tests/` и `composer.*` на хостинг не загружаются (и всё равно закрыты от веба).
+Пошаговая инструкция — в [`DEPLOY.md`](DEPLOY.md); чистую релизную копию даёт `git archive HEAD`.
 
 ## Команды
 
@@ -112,5 +115,5 @@ PHP на хосте может быть не установлен — прове
 - `php -l` для всех изменённых PHP-файлов (без ошибок).
 - `docker compose --profile test run --rm tests` — все тесты зелёные; при изменениях в `src/`/`bin/` — `docker compose exec app php vendor/bin/phpstan analyse` без ошибок.
 - Ручной или автоматический прогон затронутых сценариев из `refactoring_plan.md` (раздел 10).
-- В коммит не попадают `uploads/`, `logs/`, `vendor/`, `.env`, `.phpunit.cache/`, локальные конфиги.
+- В коммит не попадает содержимое `uploads/` и `logs/` (в Git хранятся только служебные `.gitkeep` и `.htaccess`), а также `vendor/`, `.env`, `.phpunit.cache/`, локальные конфиги.
 - Коммиты — небольшие, по одной задаче из плана, с указанием ID проблемы в сообщении (например, `Fix F-01: use prepare() in getAllStudents()`).
