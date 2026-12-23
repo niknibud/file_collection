@@ -34,6 +34,9 @@ final class Request
         return $_POST[$key] ?? $_GET[$key] ?? $default;
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
     public function file(string $key): ?array
     {
         $file = $_FILES[$key] ?? null;

@@ -38,6 +38,9 @@ final class View
         return $this->capture($this->baseDir . '/partials/' . $name . '.php', $data);
     }
 
+    /**
+     * @param array<string, mixed> $data
+     */
     private function capture(string $path, array $data): string
     {
         if (!is_file($path)) {

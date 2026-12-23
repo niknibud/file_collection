@@ -17,15 +17,17 @@ final class Container
     /** @var array<string, mixed> */
     private array $instances = [];
 
+    /** @var array<string, bool> */
+    private array $shared = [];
+
     /** @var array<string, true> */
     private array $resolving = [];
 
     public function set(string $id, callable $factory, bool $shared = true): void
     {
         $this->factories[$id] = $factory;
-        if (!$shared) {
-            unset($this->instances[$id]);
-        }
+        $this->shared[$id] = $shared;
+        unset($this->instances[$id]);
     }
 
     public function get(string $id): mixed
@@ -46,7 +48,9 @@ final class Container
         } finally {
             unset($this->resolving[$id]);
         }
-        $this->instances[$id] = $instance;
+        if ($this->shared[$id] ?? true) {
+            $this->instances[$id] = $instance;
+        }
 
         return $instance;
     }

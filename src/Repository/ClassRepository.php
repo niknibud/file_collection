@@ -39,6 +39,9 @@ final class ClassRepository
         return $stmt->fetchAll();
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
     public function getById(int $id): ?array
     {
         $stmt = $this->connection->getPdo()->prepare('SELECT * FROM classes WHERE id = :id LIMIT 1');

@@ -23,6 +23,9 @@ final class AuthService
     ) {
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
     public function currentUser(): ?array
     {
         if (!isset($_SESSION['user_id'])) {
@@ -53,6 +56,9 @@ final class AuthService
         return $user !== null && $user['role'] === 'admin';
     }
 
+    /**
+     * @param array<string, mixed> $user
+     */
     public function passwordChangeTarget(array $user): string
     {
         if (!empty($user['must_change_password'])) {
@@ -112,7 +118,7 @@ final class AuthService
         $this->csrf->regenerate();
         Log::info('auth.login', ['user_id' => (int) $user['id'], 'role' => $user['role']]);
 
-        return ['success' => true];
+        return ['success' => true, 'errors' => []];
     }
 
     public function logout(): void
@@ -160,6 +166,9 @@ final class AuthService
         return ['success' => true, 'errors' => []];
     }
 
+    /**
+     * @param array<string, mixed> $user
+     */
     private function fingerprint(array $user): string
     {
         return hash('sha256', implode('|', [
@@ -171,6 +180,9 @@ final class AuthService
         ]));
     }
 
+    /**
+     * @param array<string, mixed> $user
+     */
     private function syncSessionUser(array $user): void
     {
         $_SESSION['user_id']              = $user['id'];

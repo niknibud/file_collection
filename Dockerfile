@@ -1,8 +1,13 @@
 FROM php:8.2-apache
 
+# Composer только для разработки/тестов (на хостинг не загружается)
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
 # Устанавливаем зависимости для сборки расширений
 RUN apt-get update && apt-get install -y --no-install-recommends \
     default-libmysqlclient-dev \
+    unzip \
+    git \
     && rm -rf /var/lib/apt/lists/*
 
 # Устанавливаем расширения (fileinfo входит в PHP 8.2 по умолчанию)

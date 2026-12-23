@@ -39,10 +39,11 @@ final class FileController extends AbstractController
         $admin = $user['role'] === 'admin';
         $redirect = $admin ? 'admin.php?tab=files' : 'dashboard.php';
 
-        if (!$this->request->isPost() || !$this->csrf->verify($this->request->post('csrf_token'))) {
+        if (!$this->request->isPost()) {
             $this->flash->set('error', 'Ошибка безопасности.');
             $this->response->redirect($redirect);
         }
+        $this->requireCsrf();
 
         $fileId = $this->request->intParam('id');
         if ($fileId <= 0) {

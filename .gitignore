@@ -16,6 +16,12 @@ config/config.local.php
 *.swp
 *.swo
 
+# Composer (используется только для разработки и тестов)
+/vendor/
+composer.phar
+.phpunit.cache/
+.phpunit.result.cache
+
 # Docker
 docker-compose.override.yml
 .env

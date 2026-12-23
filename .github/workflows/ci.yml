@@ -1,0 +1,147 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Синтаксис PHP
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Установить PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, mbstring, fileinfo, curl
+          coverage: none
+
+      - name: php -l по всем файлам
+        run: find . -path ./vendor -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l
+
+  static-analysis:
+    name: PHPStan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Установить PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, mbstring, fileinfo, curl
+          coverage: none
+          tools: composer:v2
+
+      - name: Кэш Composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: Установить зависимости
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: phpstan analyse
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=512M
+
+  tests:
+    name: PHPUnit (unit, integration, security)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: file_collection_test
+          MYSQL_USER: fileuser
+          MYSQL_PASSWORD: secret
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      DB_HOST: 127.0.0.1
+      DB_NAME: file_collection_test
+      DB_USER: fileuser
+      DB_PASS: secret
+      DB_ROOT_USER: root
+      DB_ROOT_PASSWORD: root
+      APP_TIMEZONE: Europe/Moscow
+      # Установка первого админа через веб в тестах должна быть отключена
+      SETUP_TOKEN: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Установить PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, mbstring, fileinfo, curl
+          coverage: none
+          tools: composer:v2
+
+      - name: Кэш Composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: Установить зависимости
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Ожидать MySQL
+        run: |
+          for i in $(seq 1 30); do
+            if mysqladmin ping -h 127.0.0.1 -uroot -proot --silent; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "MySQL не поднялась" >&2
+          exit 1
+
+      - name: Прогнать тесты
+        run: composer test
+
+  docker:
+    name: Сборка Docker-образа и smoke-тест
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Собрать образ
+        run: docker build -t file-collection:ci .
+
+      - name: Запустить контейнер (миграции пропускаем — БД нет)
+        run: docker run --rm -d --name fc-ci -p 8080:80 file-collection:ci apache2-foreground
+
+      - name: Проверить 403 для служебных путей и 200 для корня
+        run: |
+          set -eu
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/ || true)
+            [ "$code" = "200" ] && break
+            sleep 1
+          done
+
+          for path in /config/config.php /src/View.php /logs/app.log /tests/bootstrap.php /.user.ini /uploads/; do
+            got=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080${path}")
+            echo "${path} -> ${got}"
+            [ "$got" = "403" ] || { echo "Ожидался 403 для ${path}, получен ${got}" >&2; exit 1; }
+          done
+
+      - name: Остановить контейнер
+        if: always()
+        run: docker rm -f fc-ci || true

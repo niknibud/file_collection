@@ -8,17 +8,19 @@
 
 declare(strict_types=1);
 
+use App\Bootstrap;
+use App\Container;
+use App\Repository\UserRepository;
+use App\Validation\Validator;
+
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
     exit('Только CLI.');
 }
 
-use App\Bootstrap;
-use App\Repository\UserRepository;
-use App\Validation\Validator;
-
 require_once __DIR__ . '/../config/config.php';
-require_once __DIR__ . '/../config/container.php';
+/** @var Container $container */
+$container = require __DIR__ . '/../config/container.php';
 
 Bootstrap::init();
 

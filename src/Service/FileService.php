@@ -54,6 +54,9 @@ final class FileService
         return ['success' => true, 'errors' => []];
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
     public function forDownload(int $fileId, int $userId, string $role): ?array
     {
         $file = $this->uploads->findForUser($fileId, $userId, $role);

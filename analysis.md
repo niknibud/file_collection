@@ -26,7 +26,8 @@
 - **Фаза P2** (ветка `fix/p2-db-integrity`, слита в `main`): закрыты `A-05` (единая схема `sql/001_initial.sql` + авто-миграции), `P-02`, `P-03` (удаление файлов ученика, откат при сбое INSERT, `bin/storage-audit.php`), `P-04` (индексы), удалён дефолтный пароль админа (`bin/create-admin.php` + `must_change_password`).
 - **Фаза P3** (ветка `fix/p3-architecture`, слита в `main`): закрыты `A-01` (реальный шаблонизатор `src/View.php` + разметка в `templates/`), `A-02` (SQL только в `Repository/`), `A-04` (`global $pdo` удалён, ленивое PDO, DI-контейнер, front controller), остаток `S-10` (CSP без `unsafe-inline`, подтверждения через `assets/app.js`), `P-01` (`ClassRepository::getAllWithStudentCount()`), `P-05` (данные для активной вкладки админки), `A-07` в части типизации (`Format`, строгие типы, `mb_*`), `D-06` в части роутинга.
 - **Фаза P4** (ветка `fix/p4-observability`): закрыты `4.1`–`4.3` досрочно в P3; в этой фазе — `4.4` (единый логгер `src/Log.php` в `logs/app.log` с ротацией и откатом в `error_log`), `4.5` (OPcache, `date.timezone=Europe/Moscow`, `session.gc_maxlifetime`, `.user.ini` для хостинга), `4.6` (корректная обработка ошибок чтения при скачивании + поддержка `Range`: 206/416, `Accept-Ranges`), защита каталога `logs/` в `.htaccess` и `docker/apache.conf`.
-- **Остаются открытыми:** `A-06` (тесты, линтер, CI), остаток `S-12` (валидация полей в форме класса/ученика — частично закрыта `Validator`), UX-замечания.
+- **Фаза P5** (ветка `test/p5-quality`): закрыт `A-06` — `composer.json` (dev-only), PHPUnit 10 (unit, integration с отдельной тестовой БД, security с реальными HTTP-запросами), PHPStan уровень 6 без ошибок, `php -l` и CI (`.github/workflows/ci.yml`); централизованная проверка CSRF для всех POST (403), `vendor/`/`tests/` закрыты от веба. Порог покрытия 80 % и мутационное тестирование вынесены в P6.
+- **Остаются открытыми:** остаток `S-12` (валидация полей в форме класса/ученика — частично закрыта `Validator`), UX-замечания.
 
 ### Сводная таблица
 
@@ -204,7 +205,7 @@ header('Content-Disposition: attachment; filename="' . basename($file['original_
 `sql/schema.sql` и `docker/init.sql` поддерживаются вручную и уже различаются: порядок таблиц, наличие админа. Нет версионирования миграций, нет механизма обновления существующей БД.
 
 ### A-06. Отсутствие тестов, линтера и CI
-Нет `composer.json`, PHPUnit/Pest, `php -l` в CI, статического анализа (PHPStan/Psalm), `.editorconfig`. Любая регрессия обнаруживается только вручную в браузере.
+**Закрыто в P5:** добавлены `composer.json` (только dev-зависимости), PHPUnit 10 (unit-, интеграционные и security-тесты), PHPStan (уровень 6), конфигурация `phpunit.xml`/`phpstan.neon` и CI `.github/workflows/ci.yml` (`php -l`, PHPStan, тесты с MySQL, сборка Docker-образа). Ранее не было ни `composer.json`, ни `php -l` в CI, ни статического анализа — любая регрессия обнаруживалась только вручную в браузере.
 
 ### A-07. Мелкие дефекты типизации и стиля
 - `formatFileSize(int $bytes)` (`includes/functions.php:259-268`) делит `int` на `1024` → float, при этом параметр объявлен `int`, а `SUM(file_size)` из PDO приходит строкой (в нестрогом режиме приводится, но при больших объёмах возможна потеря точности/переполнение).

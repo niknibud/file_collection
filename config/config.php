@@ -48,7 +48,8 @@ define('APP_TIMEZONE', (string) env('APP_TIMEZONE', 'Europe/Moscow'));
 define('LOG_DIR', (string) env('LOG_DIR', BASE_DIR . '/logs'));
 
 // Параметры загрузки файлов
-define('UPLOAD_DIR', BASE_DIR . '/uploads/');
+// Каталог загруженных файлов (на хостинге можно вынести за пределы корня сайта)
+define('UPLOAD_DIR', (string) env('UPLOAD_DIR', BASE_DIR . '/uploads/'));
 define('MAX_FILE_SIZE', 100 * 1024 * 1024); // 100 МБ
 define('ALLOWED_EXTENSIONS', ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'zip', 'rar', '7z', 'jpg', 'jpeg', 'png', 'gif', 'bmp', 'mp3', 'mp4', 'avi', 'mov', 'wmv']);
 

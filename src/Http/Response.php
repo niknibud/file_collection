@@ -12,7 +12,7 @@ use App\View;
  */
 final class Response
 {
-    public function redirect(string $location, int $status = 302): void
+    public function redirect(string $location, int $status = 302): never
     {
         header('Location: ' . $location, true, $status);
         exit;
@@ -23,12 +23,15 @@ final class Response
         http_response_code($code);
     }
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function render(View $view, string $template, array $data = []): void
     {
         echo $view->render($template, $data);
     }
 
-    public function errorPage(int $status, string $title, string $message): void
+    public function errorPage(int $status, string $title, string $message): never
     {
         if (!headers_sent()) {
             http_response_code($status);
@@ -40,7 +43,7 @@ final class Response
         exit;
     }
 
-    public function download(string $fullPath, string $originalName, int|string|null $size = null): void
+    public function download(string $fullPath, string $originalName, int|string|null $size = null): never
     {
         $safeAscii = preg_replace('/[^\x20-\x7E]/', '_', $originalName) ?? 'file';
         $safeAscii = str_replace(['"', '\\', ';', "\r", "\n"], '_', $safeAscii);

@@ -12,6 +12,7 @@ PHP-приложение для загрузки и хранения файло�
 - **Логирование**: единый лог `logs/app.log` (ошибки БД, входы, загрузки/удаления, отказы в правах) с ротацией и откатом в `error_log()`
 - **Скачивание больших файлов**: поддержка `Range` (докачка, перемотка видео/PDF)
 - **Работает и на виртуальном хостинге**: достаточно скопировать файлы по FTP (Docker нужен только для разработки)
+- **Покрыт тестами**: unit-, интеграционные и security-тесты, PHPStan (уровень 6) и CI на GitHub Actions
 
 ## Быстрый старт через Docker
 
@@ -63,6 +64,31 @@ docker compose exec app bash           # Shell в контейнере
 
 > Файлы пользователей хранятся в именованном volume `uploads_data`, а не в каталоге хоста `uploads/`, поэтому контейнеру всегда доступна запись.
 
+## Тесты и статический анализ
+
+Инструменты качества (`phpunit`, `phpstan`) — **только для разработки**. Они лежат в `require-dev` и не загружаются на хостинг: приложение не зависит от `vendor/` (у него собственный автозагрузчик в `src/Bootstrap.php`).
+
+```bash
+# Все тесты (unit + integration + security) в отдельном сервисе с тестовой БД
+docker compose --profile test run --rm tests
+
+# Отдельные наборы
+docker compose --profile test run --rm tests php vendor/bin/phpunit --testsuite unit
+docker compose --profile test run --rm tests php vendor/bin/phpunit --testsuite integration
+docker compose --profile test run --rm tests php vendor/bin/phpunit --testsuite security
+
+# Статический анализ и синтаксис
+docker compose exec app php vendor/bin/phpstan analyse
+docker compose exec app sh -c "find . -path ./vendor -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l"
+```
+
+- **`tests/Unit`** — валидация (логин, пароль, ФИО, класс, санитизация имени файла, проверка MIME и сигнатур изображений), форматирование, логгер, контейнер, `Request`, `Csrf`, `View`, `FileStorage`.
+- **`tests/Integration`** — проверки на отдельной БД `file_collection_test` (создаётся автоматически при наличии `DB_ROOT_PASSWORD`, иначе тесты помечаются пропущенными): схема и миграции, вход и блокировка, CRUD классов/учеников, права на скачивание/удаление, удаление ученика вместе с файлами.
+- **`tests/Security`** — регрессии на уязвимости: обход проверок загрузки (`.php.jpg`, SVG, подмена содержимого), обход каталогов и CRLF в имени; реальные HTTP-запросы через `php -S` и `ext-curl` (заголовки безопасности и CSP, отклонение POST без CSRF, ротация session id, GET-удаление, чужой файл, `Content-Disposition`, закрытый `admin.php`, отключённый `install.php`).
+- **CI** (`.github/workflows/ci.yml`): `php -l`, `phpstan analyse` (уровень 6), `phpunit` с сервисом MySQL и сборка Docker-образа со smoke-проверкой запретов.
+
+Переменные для тестов: `DB_NAME` (по умолчанию `file_collection_test`), `DB_ROOT_USER` / `DB_ROOT_PASSWORD` — для создания тестовой БД и выдачи прав. Тесты используют отдельные `uploads/` и `logs/` во временном каталоге.
+
 ## Структура проекта
 
 ```
@@ -102,6 +128,10 @@ file_collection/
 ├── docker/apache.conf      # Конфиг Apache (запрет доступа к служебным каталогам)
 ├── .htaccess               # Аналогичные запреты для виртуального хостинга
 ├── .user.ini               # Лимиты PHP и часовой пояс для хостинга (PHP-FPM)
+├── tests/                  # Тесты (только для разработки): bootstrap, Support, Unit, Integration, Security
+├── composer.json           # Зависимости только для разработки (phpunit, phpstan), PSR-4 автозагрузка
+├── phpunit.xml, phpstan.neon  # Конфигурация тестов и статического анализа
+├── .github/workflows/ci.yml   # CI: линт, PHPStan, тесты, сборка Docker
 ├── uploads/                # Файлы пользователей (в Docker — volume uploads_data)
 ├── logs/                   # Логи приложения (app.log; закрыт от веба)
 ├── Dockerfile, docker-compose.yml
@@ -123,7 +153,9 @@ file_collection/
 - Каталоги `uploads/` и `logs/` должны быть доступны PHP на запись.
 - Опционально: OPcache (обычно включён в панели хостинга).
 
-Быстрая проверка после загрузки: откройте `/index.php` (должно быть 200), затем `/config/config.php`, `/src/View.php`, `/sql/001_initial.sql`, `/.env`, `/logs/app.log` (все — 403).
+Для разработки и тестов дополнительно нужны Composer и расширение `curl` (для HTTP-тестов безопасности); на хостинг `vendor/` не загружается.
+
+Быстрая проверка после загрузки: откройте `/index.php` (должно быть 200), затем `/config/config.php`, `/src/View.php`, `/sql/001_initial.sql`, `/.env`, `/logs/app.log`, `/tests/bootstrap.php` (все — 403).
 
 ## Развёртывание на виртуальном хостинге (TimeWeb, без Docker)
 
@@ -132,7 +164,7 @@ file_collection/
 3. Убедитесь, что `.user.ini` в корне сайта читается PHP-FPM (лимиты загрузки 100 МБ, часовой пояс). Если хостинг игнорирует `.user.ini`, задайте те же параметры в панели управления.
 4. Откройте сайт: схема БД создастся автоматически при первом запросе (таблица `schema_migrations`).
 5. Создайте учителя на странице `/install.php` (нужен `SETUP_TOKEN`) — CLI и SSH на хостинге не требуются.
-6. Проверьте, что `.htaccess` применяется: `/config/config.php`, `/src/View.php`, `/sql/001_initial.sql`, `/.env`, `/logs/app.log` должны отдавать 403.
+6. Проверьте, что `.htaccess` применяется: `/config/config.php`, `/src/View.php`, `/sql/001_initial.sql`, `/.env`, `/logs/app.log`, `/tests/bootstrap.php` должны отдавать 403.
 
 ## Схема БД
 

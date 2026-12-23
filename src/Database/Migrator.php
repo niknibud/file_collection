@@ -82,7 +82,10 @@ final class Migrator
             }
         } finally {
             // query()+fetchColumn(): exec() не вычитывает результат и блокирует последующие запросы (ошибка 2014).
-            $pdo->query("SELECT RELEASE_LOCK('fc_schema_migrations')")?->fetchColumn();
+            $release = $pdo->query("SELECT RELEASE_LOCK('fc_schema_migrations')");
+            if ($release !== false) {
+                $release->fetchColumn();
+            }
         }
     }
 }
