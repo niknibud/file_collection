@@ -143,7 +143,7 @@ file_collection/
 ├── composer.json           # Зависимости только для разработки (phpunit, phpstan, infection), PSR-4 автозагрузка
 ├── phpunit.xml, phpstan.neon, infection.json5  # Тесты, статанализ и мутации
 ├── .github/workflows/ci.yml   # CI: линт, PHPStan, тесты, покрытие, мутации, сборка Docker
-├── uploads/                # Файлы пользователей (в Docker — volume uploads_data)
+├── uploads/                # Файлы пользователей (в Docker — volume uploads_data; .htaccess/.gitkeep в Git)
 ├── logs/                   # Логи приложения (app.log; закрыт от веба)
 ├── Dockerfile, docker-compose.yml
 ├── DEPLOY.md               # Развёртывание на виртуальном хостинге (FTP/SSH, без Docker)

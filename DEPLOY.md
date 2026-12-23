@@ -29,7 +29,7 @@
 | `config/config.php`, `config/container.php` + **созданный на сервере** `config/config.local.php` | `config/config.local.php.example`, `.env`, `.env.example` |
 | `src/`, `templates/`, `assets/`, `sql/`, `bin/` | `vendor/`, `composer.json`, `composer.lock` |
 | `.htaccess`, `.user.ini` и защитные `.htaccess` в служебных каталогах | `phpunit.xml`, `phpstan.neon`, `infection.json5` |
-| каталоги `uploads/`, `logs/` (создаются вручную) | `Dockerfile`, `docker-compose.yml`, `docker/` |
+| каталоги `uploads/` и `logs/` (в сборке есть `.gitkeep`, а в `uploads/` ещё и защитный `.htaccess`) | `Dockerfile`, `docker-compose.yml`, `docker/` |
 | — | документация: `README.md`, `DEPLOY.md`, `AGENTS.md`, `analysis.md`, `refactoring_plan.md` |
 
 Готовый список исключённых путей зафиксирован в `.gitattributes` (`export-ignore`), поэтому
@@ -85,8 +85,9 @@ git archive HEAD | tar -x -C ~/public_html
 
 ```bash
 rsync -a --delete \
-  --exclude='/uploads/' \
   --filter='P /config/config.local.php' \
+  --include='/uploads/' --include='/uploads/.htaccess' --include='/uploads/.gitkeep' \
+  --exclude='/uploads/*' \
   --exclude='/tests/' --exclude='/vendor/' --exclude='/build/' \
   --exclude='/.git*' --exclude='/.github/' --exclude='/.env*' \
   --exclude='/docker/' --exclude='/Dockerfile' --exclude='/docker-compose.yml' \
@@ -97,9 +98,9 @@ rsync -a --delete \
   ~/repo/ ~/public_html/
 ```
 
-Пояснения: `--filter='P ...'` защищает `config/config.local.php` от удаления, а исключённый
-`uploads/` не удаляется вместе с данными пользователей. Каталоги `uploads/` и `logs/` создайте
-вручную (шаг 6) — в Git их содержимое намеренно не хранится.
+Пояснения: `--filter='P ...'` защищает `config/config.local.php` от удаления; правила для `uploads/`
+переносят служебные `.gitkeep`/`.htaccess`, но не дают `--delete` тронуть файлы учеников
+(условия проверяются по порядку, поэтому `--include` идут раньше `--exclude`).
 
 ### Способ B — `git archive` + scp/SFTP
 
@@ -164,16 +165,21 @@ mkdir -p ~/fc-data/uploads ~/fc-data/logs
 
 ## 6. Каталоги и права
 
-Приложение создаёт `uploads/<id>/` и `logs/` само (`mkdir 0755`), но родительский каталог должен
-быть доступен PHP на запись, поэтому создайте их заранее:
+В релизной сборке каталоги `uploads/` и `logs/` уже присутствуют (служебные `.gitkeep`), причём
+`uploads/` закрыт собственным `.htaccess`. Если вы заливали файлы вручную по FTP и каталогов нет —
+создайте их:
 
 ```bash
 mkdir -p ~/public_html/uploads ~/public_html/logs
 chmod 755 ~/public_html/uploads ~/public_html/logs
 ```
 
-Если файл не загружается из-за ошибки записи — попробуйте `chmod 775`: на TimeWeb SSH-пользователь
-и пользователь PHP-FPM обычно совпадают. Плюс закройте `uploads/` от прямых URL (шаг 9).
+Приложение создаёт `uploads/<id>/` и `logs/` само (`mkdir 0755`), но родительский каталог должен
+быть доступен PHP на запись. Если файл не загружается из-за ошибки записи — попробуйте `chmod 775`
+(на TimeWeb SSH-пользователь и пользователь PHP-FPM обычно совпадают).
+
+> Не удаляйте `uploads/.htaccess` и `uploads/.gitkeep` при очистке каталога: первый закрывает
+> каталог от веба, второй нужен Git. `bin/storage-audit.php` эти файлы игнорирует.
 
 ## 7. Первый запуск: авто-миграции
 
@@ -206,31 +212,32 @@ php ~/public_html/bin/create-admin.php
 **Запреты и статусы** (всё, кроме `index.php`, должно отдавать 403):
 
 ```
-https://ДОМЕН/index.php            → 200
-https://ДОМЕН/config/config.php    → 403
-https://ДОМЕН/src/View.php         → 403
-https://ДОМЕН/sql/001_initial.sql  → 403
-https://ДОМЕН/logs/app.log         → 403
-https://ДОМЕН/tests/bootstrap.php  → 403
-https://ДОМЕН/.env                 → 403
-https://ДОМЕН/install.php          → 403 (после создания админа)
+https://ДОМЕН/index.php                → 200
+https://ДОМЕН/config/config.php        → 403
+https://ДОМЕН/src/View.php             → 403
+https://ДОМЕН/sql/001_initial.sql      → 403
+https://ДОМЕН/logs/app.log             → 403
+https://ДОМЕН/uploads/1/любое-имя.jpg  → 403
+https://ДОМЕН/.env                     → 403
+https://ДОМЕН/composer.json            → 403 (в релизе файла нет — допустимо и 404)
+https://ДОМЕН/install.php              → 403 (после создания админа)
 ```
 
-Если на хостинге **отключён `mod_rewrite`** (или `AllowOverride` запрещает правила), защита из
-корневого `.htaccess` не применится. Страховка — такие же файлы внутри служебных каталогов
-(они уже в репозитории: `config/`, `src/`, `sql/`, `bin/`, `templates/`, `logs/`). Для `uploads/`
-создайте файл вручную один раз:
+Список проверен на реальном Apache (`AllowOverride All`) как с включённым `mod_rewrite`, так и без
+него: все пути выше отдают 403 в обоих режимах. Единственное исключение — каталог `.git`, который
+закрыт только правилом `RewriteRule`; поэтому его нельзя заливать на сервер.
+
+Если на хостинге **отключён `mod_rewrite`** (или `AllowOverride` запрещает правила), правила
+`RewriteRule` из корневого `.htaccess` не применяются. На этот случай в релизе уже лежат
+собственные `.htaccess` (`Require all denied`) в `config/`, `src/`, `sql/`, `bin/`, `templates/`,
+`logs/`, `uploads/`, а список файлов разработки в `<FilesMatch>` работает независимо от
+`mod_rewrite`. Обратите внимание: каталог `.git` защищён только правилом `RewriteRule`, поэтому
+**не заливайте `.git` на сервер** (релизная сборка через `git archive` его не содержит).
+
+Проверка, что `uploads/` закрыт, даже если файл ученика угадали по URL:
 
 ```bash
-cat > ~/public_html/uploads/.htaccess <<'EOF'
-<IfModule mod_authz_core.c>
-    Require all denied
-</IfModule>
-<IfModule !mod_authz_core.c>
-    Order allow,deny
-    Deny from all
-</IfModule>
-EOF
+curl -s -o /dev/null -w '%{http_code}\n' https://ДОМЕН/uploads/1/любое-имя.jpg   # ожидаем 403
 ```
 
 **Функциональная проверка:**
@@ -285,7 +292,7 @@ php ~/public_html/bin/migrate.php               # необязательно: м
 | `/install.php` → 403 | администратор уже создан (нормально) |
 | Файл не загружается, обрывается, «нет места» | не читается `.user.ini` (mod_php) либо лимиты хостинга — задать в панели |
 | «Миграция X изменена после применения» | отредактирован применённый `.sql`; откатить правку и добавить новую миграцию |
-| Каталоги `config/`, `src/`, `logs/` открываются в браузере | отключён `mod_rewrite`/`AllowOverride`; создать `.htaccess` в каталогах (шаг 9) |
-| Файлы из `uploads/` доступны по прямому URL | закрыть `uploads/` (шаг 9) или вынести `UPLOAD_DIR` за пределы `public_html` |
+| Каталоги `config/`, `src/`, `logs/` открываются в браузере | в релизе уже есть `.htaccess` внутри них; значит, `AllowOverride` не разрешает их чтение — включите `AllowOverride All`/`AuthConfig` или задайте запрет в панели |
+| Файлы из `uploads/` доступны по прямому URL | проверьте, что `rewrite`/`AllowOverride` включены и защитный `uploads/.htaccess` на месте (шаг 9); надёжнее вынести `UPLOAD_DIR` за пределы `public_html` |
 | Не грузятся стили/скрипты | недоступен `cdn.jsdelivr.net` (Bootstrap 5.3) или CSP |
 | Всё отдаёт 500 без деталей | смотреть `logs/app.log` и лог ошибок хостинга; `display_errors` намеренно выключен |

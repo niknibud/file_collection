@@ -48,7 +48,7 @@ config/.htaccess и др. # дубли в служебных каталогах 
 .user.ini              # лимиты PHP и часовой пояс для хостинга (PHP-FPM)
 .gitattributes         # состав релизной сборки для хостинга (git archive, export-ignore)
 Dockerfile, docker-compose.yml
-uploads/               # файлы пользователей (не коммитится)
+uploads/               # файлы пользователей (содержимое не коммитится; .gitkeep/.htaccess — в Git)
 logs/                  # логи приложения (не коммитится, закрыт от веба)
 ```
 
@@ -115,5 +115,5 @@ PHP на хосте может быть не установлен — прове
 - `php -l` для всех изменённых PHP-файлов (без ошибок).
 - `docker compose --profile test run --rm tests` — все тесты зелёные; при изменениях в `src/`/`bin/` — `docker compose exec app php vendor/bin/phpstan analyse` без ошибок.
 - Ручной или автоматический прогон затронутых сценариев из `refactoring_plan.md` (раздел 10).
-- В коммит не попадают `uploads/`, `logs/`, `vendor/`, `.env`, `.phpunit.cache/`, локальные конфиги.
+- В коммит не попадает содержимое `uploads/` и `logs/` (в Git хранятся только служебные `.gitkeep` и `.htaccess`), а также `vendor/`, `.env`, `.phpunit.cache/`, локальные конфиги.
 - Коммиты — небольшие, по одной задаче из плана, с указанием ID проблемы в сообщении (например, `Fix F-01: use prepare() in getAllStudents()`).
