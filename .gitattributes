@@ -1,0 +1,24 @@
+# Правила релизной сборки для виртуального хостинга: git archive HEAD.
+# export-ignore исключает из архива всё, что нужно только для разработки, CI и документации.
+# Каталоги uploads/ и logs/ в Git не хранятся (см. .gitignore) — на сервере создаются вручную,
+# поэтому logs/.gitkeep остаётся в архиве и каталог логов появляется сам.
+
+/.gitattributes        export-ignore
+/.gitignore            export-ignore
+/.github/              export-ignore
+/.env.example          export-ignore
+/build/                export-ignore
+/tests/                export-ignore
+/docker/               export-ignore
+/Dockerfile            export-ignore
+/docker-compose.yml    export-ignore
+/composer.json         export-ignore
+/composer.lock         export-ignore
+/phpunit.xml           export-ignore
+/phpstan.neon          export-ignore
+/infection.json5       export-ignore
+/README.md             export-ignore
+/DEPLOY.md             export-ignore
+/AGENTS.md             export-ignore
+/analysis.md           export-ignore
+/refactoring_plan.md   export-ignore
