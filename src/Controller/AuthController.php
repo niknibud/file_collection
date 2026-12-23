@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Util\Url;
+
 final class AuthController extends AbstractController
 {
     public function login(): void
@@ -22,13 +24,18 @@ final class AuthController extends AbstractController
             if ($username === '' || $password === '') {
                 $errors[] = 'Введите имя пользователя и пароль.';
             } else {
+                // Целевой URL читаем до входа: AuthService::login() очищает сессию
+                $rawIntended = $_SESSION['intended_url'] ?? null;
+                $intended = Url::safeRedirectTarget(is_string($rawIntended) ? $rawIntended : null);
                 $result = $this->auth->login($username, $password);
                 if ($result['success']) {
+                    unset($_SESSION['intended_url']);
                     $user = $this->auth->currentUser();
                     if (!empty($user['must_change_password'])) {
                         $this->flash->set('message', 'Необходимо сменить временный пароль перед началом работы.');
+                        $intended = null;
                     }
-                    $this->response->redirect($this->auth->passwordChangeTarget($user));
+                    $this->response->redirect($intended ?? $this->auth->passwordChangeTarget($user));
                 }
                 $errors = $result['errors'];
             }

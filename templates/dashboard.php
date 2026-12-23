@@ -25,34 +25,47 @@
 <!-- Форма загрузки -->
 <div class="card mb-4">
     <div class="card-header">
-        <h5 class="mb-0">Загрузить файл</h5>
+        <h5 class="mb-0">Загрузить файлы</h5>
     </div>
     <div class="card-body">
-        <form method="POST" action="dashboard.php" enctype="multipart/form-data">
+        <form method="POST" action="dashboard.php" enctype="multipart/form-data" data-upload>
             <input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
             <div class="row align-items-end">
                 <div class="col-md-8">
-                    <input type="file" name="file" class="form-control" required>
+                    <input type="file" name="files[]" class="form-control" required multiple
+                           accept="<?= $e($acceptExtensions ?? '') ?>">
                 </div>
                 <div class="col-md-4">
                     <button type="submit" class="btn btn-primary w-100">Загрузить</button>
                 </div>
             </div>
-            <div class="form-text mt-2">Максимум: <?= (int) $maxFileSize ?> МБ</div>
+            <div class="progress mt-3 d-none" id="uploadProgress" role="progressbar" aria-label="Прогресс загрузки">
+                <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: 0%">0%</div>
+            </div>
+            <div class="form-text mt-2">
+                Можно выбрать несколько файлов. Максимум: <?= (int) $maxFileSize ?> МБ на файл.
+            </div>
         </form>
     </div>
 </div>
 
 <!-- Список файлов -->
 <div class="card">
-    <div class="card-header">
-        <h5 class="mb-0">Загруженные файлы (<?= count($files) ?>)</h5>
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h5 class="mb-0">Загруженные файлы (<?= (int) ($pagination->total ?? count($files)) ?>)</h5>
+        <form method="GET" action="dashboard.php" class="d-flex" role="search">
+            <input type="search" name="q" value="<?= $e($search ?? '') ?>"
+                   class="form-control form-control-sm me-2" placeholder="Имя файла">
+            <button class="btn btn-sm btn-outline-secondary" type="submit">Найти</button>
+        </form>
     </div>
     <div class="card-body p-0">
         <?php if ($files === []): ?>
             <div class="text-center py-5">
                 <div class="display-1">📂</div>
-                <p class="text-muted mt-3">Файлов пока нет.</p>
+                <p class="text-muted mt-3">
+                    <?= ($search ?? '') !== '' ? 'Ничего не найдено.' : 'Файлов пока нет.' ?>
+                </p>
             </div>
         <?php else: ?>
             <div class="table-responsive">
@@ -85,5 +98,6 @@
                 </table>
             </div>
         <?php endif; ?>
+        <?= $this->partial('pagination', ['pagination' => $pagination ?? null, 'paginationBase' => $paginationBase ?? '']) ?>
     </div>
 </div>

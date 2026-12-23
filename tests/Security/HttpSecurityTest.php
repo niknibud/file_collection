@@ -300,6 +300,117 @@ final class HttpSecurityTest extends AppTestCase
         self::assertSame(0, $this->uploads()->getStats($studentId)['file_count']);
     }
 
+    public function testLoginRedirectsBackToIntendedPage(): void
+    {
+        $this->seedAdmin();
+
+        $client = new HttpClient(self::$baseUrl);
+        // Доступ к защищённой странице без входа запоминает целевой URL
+        $guard = $client->get('/admin.php?tab=classes');
+        self::assertSame(302, $guard->status);
+        self::assertStringContainsString('login.php', (string) $guard->header('location'));
+
+        $token = $client->csrfToken('/login.php');
+        $login = $client->post('/login.php', [
+            'csrf_token' => $token,
+            'username'   => 'teacher',
+            'password'   => 'Password1',
+        ]);
+
+        self::assertSame(302, $login->status);
+        self::assertSame('/admin.php?tab=classes', $login->header('location'));
+    }
+
+    public function testDownloadSupportsConditionalRequest(): void
+    {
+        $studentId = $this->seedStudent('etag_student');
+        $file = $this->seedFile($studentId, 'doc.txt', 'body');
+
+        $client = new HttpClient(self::$baseUrl);
+        $this->login($client, 'etag_student', 'Password1');
+
+        $first = $client->get('/download.php?id=' . $file['id']);
+        self::assertSame(200, $first->status);
+        $etag = $first->header('etag');
+        self::assertNotNull($etag, 'Ответ должен содержать ETag');
+        self::assertSame('body', $first->body);
+
+        $second = $client->get('/download.php?id=' . $file['id'], ['If-None-Match' => $etag]);
+        self::assertSame(304, $second->status);
+        self::assertSame('', $second->body);
+    }
+
+    public function testUploadsMultipleFilesAtOnce(): void
+    {
+        $studentId = $this->seedStudent('multi_stu');
+
+        $client = new HttpClient(self::$baseUrl);
+        $this->login($client, 'multi_stu', 'Password1');
+
+        $first = self::tempFile("alpha\n");
+        $second = self::tempFile("beta\n");
+        $response = $client->postMultipart('/dashboard.php', ['csrf_token' => $client->csrfToken('/dashboard.php')], [
+            'files[0]' => $first,
+            'files[1]' => $second,
+        ]);
+        unlink($first);
+        unlink($second);
+
+        self::assertSame(302, $response->status);
+        self::assertSame(2, $this->uploads()->getStats($studentId)['file_count']);
+    }
+
+    public function testDuplicateUploadIsSkipped(): void
+    {
+        $studentId = $this->seedStudent('dup_stu');
+
+        $client = new HttpClient(self::$baseUrl);
+        $this->login($client, 'dup_stu', 'Password1');
+
+        $path = self::tempFile("same content\n");
+        $first = $client->postMultipart('/dashboard.php', ['csrf_token' => $client->csrfToken('/dashboard.php')], ['file' => $path]);
+        self::assertSame(302, $first->status);
+
+        $second = $client->postMultipart('/dashboard.php', ['csrf_token' => $client->csrfToken('/dashboard.php')], ['file' => $path]);
+        unlink($path);
+
+        self::assertSame(200, $second->status);
+        self::assertStringContainsString('дубликат', $second->body);
+        self::assertSame(1, $this->uploads()->getStats($studentId)['file_count']);
+    }
+
+    public function testUploadReturnsJsonForXhr(): void
+    {
+        $studentId = $this->seedStudent('xhr_stu');
+
+        $client = new HttpClient(self::$baseUrl);
+        $this->login($client, 'xhr_stu', 'Password1');
+
+        $path = self::tempFile("xhr body\n");
+        $response = $client->postMultipart(
+            '/dashboard.php',
+            ['csrf_token' => $client->csrfToken('/dashboard.php')],
+            ['file' => $path],
+            ['X-Requested-With' => 'XMLHttpRequest']
+        );
+        unlink($path);
+
+        self::assertSame(200, $response->status);
+        self::assertStringContainsString('application/json', (string) $response->header('content-type'));
+        $data = json_decode($response->body, true);
+        self::assertIsArray($data);
+        self::assertTrue($data['success']);
+        self::assertSame(1, $data['uploaded']);
+        self::assertSame(1, $this->uploads()->getStats($studentId)['file_count']);
+    }
+
+    private static function tempFile(string $content): string
+    {
+        $path = sys_get_temp_dir() . '/fc_uptest_' . bin2hex(random_bytes(4)) . '.txt';
+        file_put_contents($path, $content);
+        return $path;
+    }
+
     private function login(HttpClient $client, string $username, string $password): void
     {
         $token = $client->csrfToken('/login.php');

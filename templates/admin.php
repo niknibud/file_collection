@@ -1,5 +1,7 @@
 <h1 class="mb-4">Админ-панель</h1>
 
+<?php $old = $old ?? []; ?>
+
 <?= $this->partial('alerts', compact('message', 'error', 'errors')) ?>
 
 <ul class="nav nav-tabs mb-4">

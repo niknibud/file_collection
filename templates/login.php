@@ -12,7 +12,7 @@
                     <div class="mb-3">
                         <label for="username" class="form-label">Имя пользователя</label>
                         <input type="text" class="form-control" id="username" name="username"
-                               value="<?= $e($username ?? '') ?>" required autofocus autocomplete="username">
+                               value="<?= $e($username ?? '') ?>" required autofocus autocomplete="username" maxlength="50">
                     </div>
 
                     <div class="mb-4">

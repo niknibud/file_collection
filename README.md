@@ -6,13 +6,13 @@ PHP-приложение для загрузки и хранения файло�
 
 - **Два типа пользователей**: учитель (админ) и ученик
 - **Классы**: ученики привязаны к классам (7А, 9Б и т.д.)
-- **Учитель** создаёт учеников, видит файлы всех учеников
-- **Ученик** загружает файлы и видит только свои
+- **Учитель** создаёт учеников, видит файлы всех учеников; списки учеников и файлов — с поиском и постраничной выдачей
+- **Ученик** загружает файлы (в том числе несколько сразу, с прогресс-баром) и видит только свои; повторная загрузка того же файла (по SHA-256) отклоняется
 - **Слоистая архитектура**: front controller `index.php`, контейнер зависимостей, репозитории, сервисы и шаблоны `templates/`
 - **Логирование**: единый лог `logs/app.log` (ошибки БД, входы, загрузки/удаления, отказы в правах) с ротацией и откатом в `error_log()`
-- **Скачивание больших файлов**: поддержка `Range` (докачка, перемотка видео/PDF)
+- **Скачивание больших файлов**: поддержка `Range` (докачка, перемотка видео/PDF) и условных запросов (`ETag`/`Last-Modified`, ответ `304`)
 - **Работает и на виртуальном хостинге**: достаточно скопировать файлы по FTP (Docker нужен только для разработки)
-- **Покрыт тестами**: unit-, интеграционные и security-тесты, PHPStan (уровень 6) и CI на GitHub Actions
+- **Покрыт тестами**: unit-, интеграционные и security-тесты (покрытие ≥80%), PHPStan (уровень 6), мутационное тестирование (Infection) и CI на GitHub Actions
 
 ## Быстрый старт через Docker
 
@@ -80,12 +80,20 @@ docker compose --profile test run --rm tests php vendor/bin/phpunit --testsuite 
 # Статический анализ и синтаксис
 docker compose exec app php vendor/bin/phpstan analyse
 docker compose exec app sh -c "find . -path ./vendor -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l"
+
+# Покрытие кода (pcov) с проверкой порога 80% (библиотеку собирает Dockerfile)
+docker compose --profile test run --rm tests composer coverage
+
+# Мутационное тестирование (Infection): покрытие + прогон выживших мутаций
+docker compose --profile test run --rm tests composer mutation
 ```
 
-- **`tests/Unit`** — валидация (логин, пароль, ФИО, класс, санитизация имени файла, проверка MIME и сигнатур изображений), форматирование, логгер, контейнер, `Request`, `Csrf`, `View`, `FileStorage`.
-- **`tests/Integration`** — проверки на отдельной БД `file_collection_test` (создаётся автоматически при наличии `DB_ROOT_PASSWORD`, иначе тесты помечаются пропущенными): схема и миграции, вход и блокировка, CRUD классов/учеников, права на скачивание/удаление, удаление ученика вместе с файлами.
-- **`tests/Security`** — регрессии на уязвимости: обход проверок загрузки (`.php.jpg`, SVG, подмена содержимого), обход каталогов и CRLF в имени; реальные HTTP-запросы через `php -S` и `ext-curl` (заголовки безопасности и CSP, отклонение POST без CSRF, ротация session id, GET-удаление, чужой файл, `Content-Disposition`, закрытый `admin.php`, отключённый `install.php`).
-- **CI** (`.github/workflows/ci.yml`): `php -l`, `phpstan analyse` (уровень 6), `phpunit` с сервисом MySQL и сборка Docker-образа со smoke-проверкой запретов.
+- **`tests/Unit`** — валидация (логин, пароль, ФИО, класс, санитизация имени файла, проверка MIME и сигнатур изображений), форматирование, логгер, контейнер, `Request`, `Csrf`, `View`, `FileStorage`, пагинатор и разбор целевого URL.
+- **`tests/Integration`** — проверки на отдельной БД `file_collection_test` (создаётся автоматически при наличии `DB_ROOT_PASSWORD`, иначе тесты помечаются пропущенными): схема и миграции, вход и блокировка, CRUD классов/учеников, права на скачивание/удаление, удаление ученика вместе с файлами, пагинация и поиск по ученикам и файлам, дедупликация загрузок.
+- **`tests/Security`** — регрессии на уязвимости: обход проверок загрузки (`.php.jpg`, SVG, подмена содержимого), обход каталогов и CRLF в имени; реальные HTTP-запросы через `php -S` и `ext-curl` (заголовки безопасности и CSP, отклонение POST без CSRF, ротация session id, GET-удаление, чужой файл, `Content-Disposition`, закрытый `admin.php`, отключённый `install.php`, мультизагрузка, дубликаты, JSON-ответ для XHR).
+- **Покрытие** (`bin/coverage-check.php`) — порог 80% по операторам (`composer coverage`); входные точки и HTTP-обвязка (`src/Controller`, `src/Bootstrap.php`, `src/Http/Response.php`) исключены из знаменателя, так как проверяются сквозными HTTP-тестами в отдельном процессе.
+- **Мутации** (`infection.json5`) — Infection поверх `src/` (кроме точек входа), запускается по покрытию; пороги `minMsi`/`minCoveredMsi` зафиксированы в конфиге.
+- **CI** (`.github/workflows/ci.yml`): `php -l`, `phpstan analyse` (уровень 6), `phpunit` с сервисом MySQL, проверка покрытия (pcov, ≥80%), мутационное тестирование (Infection) и сборка Docker-образа со smoke-проверкой запретов.
 
 Переменные для тестов: `DB_NAME` (по умолчанию `file_collection_test`), `DB_ROOT_USER` / `DB_ROOT_PASSWORD` — для создания тестовой БД и выдачи прав. Тесты используют отдельные `uploads/` и `logs/` во временном каталоге.
 
@@ -111,7 +119,7 @@ file_collection/
 │   ├── Service/            # AuthService, StudentService, ClassService, FileService
 │   ├── Storage/            # FileStorage (пути внутри uploads/)
 │   ├── Validation/         # Validator (логин, пароль, ФИО, загрузка файлов)
-│   ├── Util/               # Format (размер, дата)
+│   ├── Util/               # Format (размер, дата), Paginator, Url (безопасный редирект)
 │   └── Controller/         # Home, Auth, Dashboard, Admin, File, Install
 ├── templates/
 │   ├── layout.php, home.php, login.php, dashboard.php, profile.php, install.php, admin.php
@@ -121,7 +129,8 @@ file_collection/
 ├── bin/
 │   ├── migrate.php         # Применение миграций из CLI
 │   ├── create-admin.php    # Создание первого администратора
-│   └── storage-audit.php   # Сверка БД и файлов на диске
+│   ├── storage-audit.php   # Сверка БД и файлов на диске
+│   └── coverage-check.php  # Проверка порога покрытия по отчёту Clover
 ├── sql/
 │   ├── 001_initial.sql     # Единая начальная схема БД
 │   └── migrations/         # Версионированные миграции
@@ -129,9 +138,9 @@ file_collection/
 ├── .htaccess               # Аналогичные запреты для виртуального хостинга
 ├── .user.ini               # Лимиты PHP и часовой пояс для хостинга (PHP-FPM)
 ├── tests/                  # Тесты (только для разработки): bootstrap, Support, Unit, Integration, Security
-├── composer.json           # Зависимости только для разработки (phpunit, phpstan), PSR-4 автозагрузка
-├── phpunit.xml, phpstan.neon  # Конфигурация тестов и статического анализа
-├── .github/workflows/ci.yml   # CI: линт, PHPStan, тесты, сборка Docker
+├── composer.json           # Зависимости только для разработки (phpunit, phpstan, infection), PSR-4 автозагрузка
+├── phpunit.xml, phpstan.neon, infection.json5  # Тесты, статанализ и мутации
+├── .github/workflows/ci.yml   # CI: линт, PHPStan, тесты, покрытие, мутации, сборка Docker
 ├── uploads/                # Файлы пользователей (в Docker — volume uploads_data)
 ├── logs/                   # Логи приложения (app.log; закрыт от веба)
 ├── Dockerfile, docker-compose.yml

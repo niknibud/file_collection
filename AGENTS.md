@@ -33,12 +33,13 @@ src/                   # Bootstrap, Container, View, Log, Http/, Database/, Repo
                        # Service/, Storage/, Validation/, Util/, Controller/
 templates/             # layout.php, страницы и admin/ (реальная разметка)
 assets/                # app.css, app.js (CSP без unsafe-inline)
-bin/                   # migrate.php, create-admin.php, storage-audit.php (CLI)
+bin/                   # migrate.php, create-admin.php, storage-audit.php, coverage-check.php (CLI)
 tests/                 # только для разработки: bootstrap.php, AppTestCase, Support/,
                        # Unit/, Integration/, Security/
-composer.json          # dev-зависимости (phpunit, phpstan), PSR-4: App\ → src/, Tests\ → tests/
-phpunit.xml, phpstan.neon  # конфигурация тестов и анализа
-.github/workflows/ci.yml   # CI: php -l, phpstan, phpunit, docker build
+composer.json          # dev-зависимости (phpunit, phpstan, infection), PSR-4: App\ → src/, Tests\ → tests/
+phpunit.xml, phpstan.neon, infection.json5  # конфигурация тестов, анализа и мутаций
+.github/workflows/ci.yml   # CI: php -l, phpstan, phpunit, покрытие (≥80%), мутации, docker build
+build/                 # артефакты покрытия и мутаций (не коммитится)
 sql/001_initial.sql    # единая начальная схема
 sql/migrations/        # версионированные миграции
 docker/apache.conf     # конфиг Apache
@@ -68,6 +69,10 @@ docker compose down
 docker compose --profile test run --rm tests
 docker compose --profile test run --rm tests php vendor/bin/phpunit --testsuite unit
 docker compose exec app php vendor/bin/phpstan analyse
+
+# Покрытие (pcov, порог 80%) и мутационное тестирование (Infection)
+docker compose --profile test run --rm tests composer coverage
+docker compose --profile test run --rm tests composer mutation
 ```
 
 PHP на хосте может быть не установлен — проверку синтаксиса выполнять внутри контейнера:

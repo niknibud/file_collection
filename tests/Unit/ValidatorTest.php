@@ -84,12 +84,27 @@ final class ValidatorTest extends TestCase
     public function testSanitizeOriginalNameLimitsLength(): void
     {
         self::assertSame(200, mb_strlen(Validator::sanitizeOriginalName(str_repeat('a', 300) . '.txt')));
+        // Ограничение посимвольное (mb_substr), а не побайтовое
+        self::assertSame(200, mb_strlen(Validator::sanitizeOriginalName(str_repeat('я', 300) . '.txt')));
+    }
+
+    public function testSanitizeOriginalNameTrimsSpaces(): void
+    {
+        self::assertSame('note.txt', Validator::sanitizeOriginalName('  note.txt  '));
     }
 
     public function testUploadedFileRejectsNonArray(): void
     {
         $result = Validator::uploadedFile(null);
         self::assertSame(['Файл не был загружен или превышен лимит запроса.'], $result);
+    }
+
+    public function testUploadedFileRejectsArrayWithoutRequiredKeys(): void
+    {
+        self::assertSame(
+            ['Файл не был загружен или превышен лимит запроса.'],
+            Validator::uploadedFile(['error' => UPLOAD_ERR_OK, 'name' => 'a.txt'])
+        );
     }
 
     public function testUploadedFileReportsUploadError(): void
@@ -101,15 +116,26 @@ final class ValidatorTest extends TestCase
             'tmp_name' => '/tmp/x',
         ]);
         self::assertSame(['Выберите файл для загрузки.'], $result);
+
+        $result = Validator::uploadedFile([
+            'error' => UPLOAD_ERR_NO_TMP_DIR,
+            'name' => 'a.txt',
+            'size' => 10,
+            'tmp_name' => '/tmp/x',
+        ]);
+        self::assertSame(['Ошибка сервера: отсутствует временная директория.'], $result);
     }
 
     public function testUploadedFileRejectsEmptyAndTooLarge(): void
     {
+        $expected = 'Файл пустой или слишком большой. Максимум: '
+            . (int) round(MAX_FILE_SIZE / 1024 / 1024) . ' МБ.';
+
         $file = ['error' => UPLOAD_ERR_OK, 'name' => 'a.txt', 'size' => 0, 'tmp_name' => '/tmp/x'];
-        self::assertIsArray(Validator::uploadedFile($file));
+        self::assertSame([$expected], Validator::uploadedFile($file));
 
         $file['size'] = MAX_FILE_SIZE + 1;
-        self::assertIsArray(Validator::uploadedFile($file));
+        self::assertSame([$expected], Validator::uploadedFile($file));
     }
 
     public function testUploadedFileRejectsDisallowedExtension(): void
@@ -174,6 +200,20 @@ final class ValidatorTest extends TestCase
         self::assertSame('photo.jpg', $result[0]);
         self::assertSame('jpg', $result[1]);
         self::assertSame('image/jpeg', $result[3]);
+    }
+
+    public function testUploadedFileAcceptsUppercaseExtension(): void
+    {
+        $path = $this->tempFile('photo.JPG', self::jpegBytes());
+        $result = Validator::uploadedFile([
+            'error' => UPLOAD_ERR_OK,
+            'name' => 'photo.JPG',
+            'size' => filesize($path),
+            'tmp_name' => $path,
+        ]);
+        self::assertIsArray($result);
+        self::assertSame('photo.JPG', $result[0]);
+        self::assertSame('jpg', $result[1]);
     }
 
     public function testUploadedFileRejectsBrokenImage(): void

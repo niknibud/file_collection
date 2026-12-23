@@ -9,11 +9,13 @@
 
                     <div class="mb-3">
                         <label for="class_name" class="form-label">Название</label>
-                        <input type="text" class="form-control" id="class_name" name="class_name" placeholder="7А" required>
+                        <input type="text" class="form-control" id="class_name" name="class_name" placeholder="7А"
+                               required maxlength="20" value="<?= $e($old['class_name'] ?? '') ?>">
                     </div>
                     <div class="mb-3">
                         <label for="teacher_name" class="form-label">Классный руководитель</label>
-                        <input type="text" class="form-control" id="teacher_name" name="teacher_name">
+                        <input type="text" class="form-control" id="teacher_name" name="teacher_name"
+                               maxlength="100" value="<?= $e($old['teacher_name'] ?? '') ?>">
                     </div>
                     <button type="submit" class="btn btn-success w-100">Создать</button>
                 </form>

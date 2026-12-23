@@ -58,10 +58,24 @@ abstract class AbstractController
     {
         $user = $this->auth->currentUser();
         if ($user === null) {
+            $this->rememberIntendedUrl();
             Log::info('access.redirect_to_login', ['uri' => $_SERVER['REQUEST_URI'] ?? null]);
             $this->response->redirect('login.php');
         }
         return $user;
+    }
+
+    /**
+     * Запоминает целевой URL, чтобы вернуть пользователя на него после входа (только GET).
+     */
+    private function rememberIntendedUrl(): void
+    {
+        if (!$this->request->isPost()) {
+            $uri = \App\Util\Url::safeRedirectTarget((string) ($_SERVER['REQUEST_URI'] ?? ''));
+            if ($uri !== null && preg_match('#^/(login|logout)\.php#', $uri) !== 1) {
+                $_SESSION['intended_url'] = $uri;
+            }
+        }
     }
 
     /**
