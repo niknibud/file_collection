@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Log;
 use App\View;
 
 /**
@@ -44,17 +45,103 @@ final class Response
         $safeAscii = preg_replace('/[^\x20-\x7E]/', '_', $originalName) ?? 'file';
         $safeAscii = str_replace(['"', '\\', ';', "\r", "\n"], '_', $safeAscii);
         $actualSize = filesize($fullPath);
+        $total = $actualSize !== false ? $actualSize : (int) ($size ?? 0);
 
         header('Content-Type: application/octet-stream');
         header('Content-Disposition: attachment; filename="' . $safeAscii . '"; filename*=UTF-8\'\'' . rawurlencode($originalName));
-        header('Content-Length: ' . ($actualSize !== false ? $actualSize : ($size ?? 0)));
         header('X-Content-Type-Options: nosniff');
         header('Cache-Control: private, no-store, max-age=0');
         header('Referrer-Policy: no-referrer');
+        header('Accept-Ranges: bytes');
+
+        // P4, задача 4.6: докачка/перемотка больших файлов через Range (206 / 416)
+        $range = self::parseRange($_SERVER['HTTP_RANGE'] ?? null, $actualSize !== false ? $total : null);
+
+        if ($range === false) {
+            http_response_code(416);
+            header('Content-Range: bytes */' . $total);
+            exit;
+        }
+
+        if ($range !== null) {
+            [$start, $end] = $range;
+            http_response_code(206);
+            header('Content-Range: bytes ' . $start . '-' . $end . '/' . $total);
+            header('Content-Length: ' . ($end - $start + 1));
+            self::streamPartial($fullPath, $start, $end - $start + 1);
+            exit;
+        }
+
+        header('Content-Length: ' . $total);
 
         if (readfile($fullPath) === false) {
-            error_log('Ошибка чтения файла при скачивании: ' . $fullPath);
+            Log::error('file.read_failed', ['path' => $fullPath]);
         }
         exit;
+    }
+
+    /**
+     * Разбор заголовка Range для одиночного диапазона (multipart-диапазоны не поддерживаются).
+     *
+     * @return array{0:int,1:int}|false|null  [start, end]; false — диапазон неудовлетворим (416);
+     *                                        null — отдавать файл целиком
+     */
+    private static function parseRange(?string $header, ?int $total): array|false|null
+    {
+        if ($header === null || $total === null || $total <= 0) {
+            return null;
+        }
+        // Обрабатываем только простой одиночный диапазон, остальное игнорируем
+        if (!preg_match('/^bytes=(\d*)-(\d*)$/i', trim($header), $m)) {
+            return null;
+        }
+
+        [$startRaw, $endRaw] = [$m[1], $m[2]];
+        if ($startRaw === '' && $endRaw === '') {
+            return null;
+        }
+
+        if ($startRaw === '') {
+            // Суффиксный диапазон: последние N байт
+            $suffix = (int) $endRaw;
+            if ($suffix === 0) {
+                return false;
+            }
+            $start = max(0, $total - $suffix);
+            $end = $total - 1;
+        } else {
+            $start = (int) $startRaw;
+            $end = $endRaw === '' ? $total - 1 : min((int) $endRaw, $total - 1);
+        }
+
+        if ($start >= $total || $start > $end) {
+            return false;
+        }
+
+        return [$start, $end];
+    }
+
+    private static function streamPartial(string $fullPath, int $start, int $length): void
+    {
+        $handle = @fopen($fullPath, 'rb');
+        if ($handle === false) {
+            Log::error('file.read_failed', ['path' => $fullPath, 'offset' => $start]);
+            return;
+        }
+        if (fseek($handle, $start) !== 0) {
+            fclose($handle);
+            Log::error('file.seek_failed', ['path' => $fullPath, 'offset' => $start]);
+            return;
+        }
+        $remaining = $length;
+        while ($remaining > 0 && !feof($handle)) {
+            $chunk = fread($handle, (int) min(8192, $remaining));
+            if ($chunk === false || $chunk === '') {
+                break;
+            }
+            echo $chunk;
+            $remaining -= strlen($chunk);
+        }
+        fclose($handle);
     }
 }
